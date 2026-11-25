@@ -554,7 +554,10 @@ class FileSystemNotes(BaseNotes):
 
     @property
     def _index_path(self):
-        return os.path.join(self.storage_path, ".flatnotes")
+        # The index lives in its own subfolder because _load_index clears the
+        # whole folder when the schema version changes. It must never share a
+        # folder with the settings database, backups or brand assets.
+        return os.path.join(self.storage_path, ".flatnotes", "index")
 
     def _path_from_title(self, title: str) -> str:
         path = os.path.join(self.storage_path, title + MARKDOWN_EXT)
@@ -590,7 +593,7 @@ class FileSystemNotes(BaseNotes):
                 logger.info("Deleting outdated index")
                 self._clear_dir(self._index_path)
             else:
-                os.mkdir(self._index_path)
+                os.makedirs(self._index_path)
             logger.info("Creating new index")
             return whoosh.index.create_in(
                 self._index_path, IndexSchema, indexname=INDEX_SCHEMA_VERSION

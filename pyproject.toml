@@ -26,9 +26,14 @@ dev = [
     "flake8",
     "rope",
     "isort",
+    "pytest",
 ]
 
 [tool.isort]
 profile = "black"
 line_length = 79
 src_paths = ["server"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["server"]
