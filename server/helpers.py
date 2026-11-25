@@ -1,6 +1,8 @@
 import os
 import re
+import shutil
 import sys
+import uuid
 
 from pydantic import BaseModel
 
@@ -29,6 +31,41 @@ def strip_whitespace(value):
     """Return the declared string with leading and trailing whitespace
     removed."""
     return value.strip()
+
+
+def atomic_write_text(filepath, content, exclusive=False):
+    """Write text to a file so that a crash or a dropped network share can
+    never leave a partial or empty file behind.
+
+    The text is written to a hidden temporary file in the same folder,
+    flushed to disk, then renamed over the target. If anything fails the
+    original file is untouched and the temporary file is removed.
+
+    With `exclusive=True` the target must not exist (FileExistsError, like
+    open(..., "x")). The name is claimed up front so two creators cannot both
+    succeed.
+    """
+    directory, name = os.path.split(filepath)
+    if exclusive:
+        open(filepath, "x").close()
+    temp_path = os.path.join(directory, f".{name}.{uuid.uuid4().hex}.tmp")
+    try:
+        with open(temp_path, "x", encoding="utf-8") as f:
+            f.write(content)
+            f.flush()
+            os.fsync(f.fileno())
+        if not exclusive and os.path.exists(filepath):
+            try:
+                shutil.copymode(filepath, temp_path)
+            except OSError:
+                pass  # Some network filesystems do not support chmod.
+        os.replace(temp_path, filepath)
+    except BaseException:
+        if os.path.exists(temp_path):
+            os.remove(temp_path)
+        if exclusive:
+            os.remove(filepath)
+        raise
 
 
 def get_env(

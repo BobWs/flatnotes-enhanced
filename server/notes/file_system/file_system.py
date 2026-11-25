@@ -18,10 +18,10 @@ from whoosh.query import Every
 from whoosh.searching import Hit
 from whoosh.support.charset import accent_map
 
-from helpers import get_env, is_valid_filename
+from helpers import atomic_write_text, get_env, is_valid_filename
 from logger import logger
 
-from ..base import BaseNotes
+from ..base import BaseNotes, NoteModifiedError
 from ..models import (
     Note,
     NoteCreate,
@@ -33,6 +33,9 @@ from ..models import (
 MARKDOWN_EXT = ".md"
 META_EXT = ".meta.json"  # sidecar metadata file (timestamps)
 METADATA_DIR = '.metadata'
+# Clients and filesystems round-trip modification times with sub-millisecond
+# error, so an exact float comparison would report false conflicts.
+MTIME_TOLERANCE_SECONDS = 0.001
 INDEX_SCHEMA_VERSION = "9"  # bumped: nested tag regex now supports /hierarchy
 ARCHIVE_DIR = "_archive"
 TRASH_DIR = "_trash"
@@ -111,6 +114,8 @@ class FileSystemNotes(BaseNotes):
         """Update a specific note."""
         self._validate_note_path(title)
         filepath = self._path_from_title(title)
+        if data.expected_last_modified is not None:
+            self._ensure_unmodified(filepath, data.expected_last_modified)
         # Read existing meta before any rename so we preserve 'created'
         meta = self._read_meta(title)
         if data.new_title is not None:
@@ -899,8 +904,7 @@ class FileSystemNotes(BaseNotes):
         import json as _json
         path = self._meta_path(title)
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w", encoding="utf-8") as f:
-            _json.dump(meta, f, indent=2)
+        atomic_write_text(path, _json.dumps(meta, indent=2))
 
     def _delete_meta(self, title: str) -> None:
         """Delete the sidecar metadata file if it exists."""
@@ -911,8 +915,15 @@ class FileSystemNotes(BaseNotes):
     @staticmethod
     def _write_file(filepath: str, content: str, overwrite: bool = False):
         logger.debug(f"Writing to '{filepath}'")
-        with open(filepath, "w" if overwrite else "x", encoding="utf-8") as f:
-            f.write(content or "")
+        atomic_write_text(filepath, content or "", exclusive=not overwrite)
+
+    @staticmethod
+    def _ensure_unmodified(filepath: str, expected_last_modified: float):
+        """Raise NoteModifiedError if the file's modification time differs
+        from the one the client last saw."""
+        current = os.path.getmtime(filepath)
+        if abs(current - expected_last_modified) > MTIME_TOLERANCE_SECONDS:
+            raise NoteModifiedError(filepath)
 
     # ---------- Migration ----------
     def _migrate_metadata(self):

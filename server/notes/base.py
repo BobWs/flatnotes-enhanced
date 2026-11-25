@@ -4,6 +4,10 @@ from typing import Literal
 from .models import Note, NoteCreate, NoteUpdate, SearchResult
 
 
+class NoteModifiedError(Exception):
+    """The note changed since the client loaded it."""
+
+
 class BaseNotes(ABC):
     @abstractmethod
     def create(self, data: NoteCreate) -> Note:

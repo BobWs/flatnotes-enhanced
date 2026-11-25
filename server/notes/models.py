@@ -55,6 +55,9 @@ class Note(CustomBaseModel):
 class NoteUpdate(CustomBaseModel):
     new_title: Optional[str] = Field(None)
     new_content: Optional[str] = Field(None)
+    # The note's last_modified as the client last saw it. When set, the update
+    # is rejected with NoteModifiedError if the note has changed since.
+    expected_last_modified: Optional[float] = Field(None)
 
     @field_validator("new_title")
     @classmethod

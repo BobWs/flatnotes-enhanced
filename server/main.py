@@ -214,7 +214,7 @@ from auth.base import BaseAuth
 from auth.models import Login, Token
 from global_config import AuthType, GlobalConfig, GlobalConfigResponseModel
 from helpers import replace_base_href
-from notes.base import BaseNotes
+from notes.base import BaseNotes, NoteModifiedError
 from notes.models import Note, NoteCreate, NoteUpdate, SearchResult
 from user_settings import (
     CalloutDefinition,
@@ -410,6 +410,8 @@ if global_config.auth_type != AuthType.READ_ONLY:
             raise HTTPException(status_code=400, detail=api_messages.invalid_note_title)
         except FileExistsError:
             raise HTTPException(status_code=409, detail=api_messages.note_exists)
+        except NoteModifiedError:
+            raise HTTPException(status_code=412, detail=api_messages.note_modified)
         except FileNotFoundError:
             raise HTTPException(404, api_messages.note_not_found)
 
