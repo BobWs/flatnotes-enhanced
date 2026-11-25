@@ -68,6 +68,19 @@ def atomic_write_text(filepath, content, exclusive=False):
         raise
 
 
+def get_state_path():
+    """Folder for state that belongs to the installation rather than to the
+    notes: the settings database, its backups, brand assets and the search
+    index.
+
+    Defaults to `.flatnotes` inside the notes folder. FLATNOTES_STATE_PATH
+    moves it elsewhere, for example off a network share.
+    """
+    return get_env("FLATNOTES_STATE_PATH") or os.path.join(
+        get_env("FLATNOTES_PATH", mandatory=True), ".flatnotes"
+    )
+
+
 def get_env(
     key, mandatory=False, default=None, cast_int=False, cast_bool=False
 ):

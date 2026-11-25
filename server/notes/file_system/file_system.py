@@ -18,7 +18,12 @@ from whoosh.query import Every
 from whoosh.searching import Hit
 from whoosh.support.charset import accent_map
 
-from helpers import atomic_write_text, get_env, is_valid_filename
+from helpers import (
+    atomic_write_text,
+    get_env,
+    get_state_path,
+    is_valid_filename,
+)
 from logger import logger
 
 from ..base import BaseNotes, NoteModifiedError
@@ -562,7 +567,7 @@ class FileSystemNotes(BaseNotes):
         # The index lives in its own subfolder because _load_index clears the
         # whole folder when the schema version changes. It must never share a
         # folder with the settings database, backups or brand assets.
-        return os.path.join(self.storage_path, ".flatnotes", "index")
+        return os.path.join(get_state_path(), "index")
 
     def _path_from_title(self, title: str) -> str:
         path = os.path.join(self.storage_path, title + MARKDOWN_EXT)

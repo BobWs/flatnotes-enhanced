@@ -12,7 +12,7 @@ from typing import List, Optional
 from fastapi import UploadFile
 from pydantic import Field
 from global_config import BrandingSettings
-from helpers import CustomBaseModel, get_env
+from helpers import CustomBaseModel, get_env, get_state_path
 from logger import logger
 
 from database import db_manager, UserSettings, CalloutConfig, User
@@ -178,11 +178,8 @@ DEFAULT_HIGHLIGHT_COLORS: List[HighlightColorDefinition] = [
 
 # ── JSON file paths (for fallback) ───────────────────────────────────────────
 
-def _storage_path() -> str:
-    return get_env("FLATNOTES_PATH", mandatory=True)
-
 def _flatnotes_dir() -> str:
-    path = os.path.join(_storage_path(), ".flatnotes")
+    path = get_state_path()
     os.makedirs(path, exist_ok=True)
     return path
 

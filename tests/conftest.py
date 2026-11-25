@@ -1,4 +1,12 @@
+import os
+import tempfile
+
 import pytest
+
+# server modules read their configuration from the environment when they are
+# imported, so point them at a throwaway folder before any test module
+# imports them.
+os.environ.setdefault("FLATNOTES_PATH", tempfile.mkdtemp(prefix="flatnotes-"))
 
 
 @pytest.fixture
