@@ -158,6 +158,9 @@ def get_latest_release() -> None:
     """
     from datetime import datetime, timezone
 
+    if global_config.desktop:
+        return  # The desktop app never contacts Docker Hub or GitHub on its own.
+
     now = datetime.now(timezone.utc)
 
     # ── TTL check ─────────────────────────────────────────────────────────────
@@ -273,8 +276,8 @@ def require_writable():
 write_deps = [*auth_deps, Depends(require_writable)]
 router = APIRouter()
 app = FastAPI(
-    docs_url=global_config.path_prefix + "/docs",
-    openapi_url=global_config.path_prefix + "/openapi.json",
+    docs_url=None if global_config.desktop else global_config.path_prefix + "/docs",
+    openapi_url=None if global_config.desktop else global_config.path_prefix + "/openapi.json",
 )
 replace_base_href("client/dist/index.html", global_config.path_prefix)
 
@@ -298,7 +301,12 @@ def root(title: str = "", token: str = ""):
 
 
 # region Auth
-if global_config.auth_type not in [AuthType.NONE, AuthType.READ_ONLY, AuthType.OIDC]:
+if global_config.auth_type not in [
+    AuthType.NONE,
+    AuthType.READ_ONLY,
+    AuthType.OIDC,
+    AuthType.DESKTOP,
+]:
 
     @router.post("/api/token", response_model=Token)
     def token(data: Login):
@@ -319,6 +327,30 @@ def totp_setup():
 @router.get("/api/auth-check", dependencies=auth_deps)
 def auth_check() -> str:
     return "OK"
+# endregion
+
+# region Desktop
+if global_config.auth_type == AuthType.DESKTOP:
+    from fastapi.responses import RedirectResponse
+
+    @app.middleware("http")
+    async def desktop_guard(request: Request, call_next):
+        rejection = auth.check_request(request)
+        if rejection is not None:
+            return rejection
+        return await call_next(request)
+
+    @router.get("/api/desktop/session", include_in_schema=False)
+    def desktop_session(nonce: str):
+        if not auth.start_session(nonce):
+            raise HTTPException(
+                status_code=403, detail=api_messages.desktop_nonce_invalid
+            )
+        response = RedirectResponse(
+            url=global_config.path_prefix + "/", status_code=303
+        )
+        auth.set_session_cookie(response)
+        return response
 # endregion
 
 # region OIDC
@@ -565,6 +597,7 @@ def get_config():
         quick_access_limit=global_config.quick_access_limit,
         search_disabled=global_config.search_disabled,
         auth_provider=global_config.auth_provider,
+        desktop=global_config.desktop,
         brand_name=branding.brand_name,
         brand_accent=branding.brand_accent,
         brand_logo_filename=branding.brand_logo_filename,

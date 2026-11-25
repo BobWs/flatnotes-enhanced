@@ -9,7 +9,10 @@ from logger import logger
 class GlobalConfig:
     def __init__(self) -> None:
         logger.debug("Loading global config...")
-        self.auth_type: AuthType = self._load_auth_type()
+        self.desktop: bool = self._load_desktop()
+        self.auth_type: AuthType = (
+            AuthType.DESKTOP if self.desktop else self._load_auth_type()
+        )
         self.quick_access_hide: bool = self._quick_access_hide()
         self.quick_access_title: str = self._quick_access_title()
         self.quick_access_term: str = self._quick_access_term()
@@ -29,6 +32,9 @@ class GlobalConfig:
         elif self.auth_type == AuthType.OIDC:
             from auth.oidc import make_oidc_auth
             return make_oidc_auth()
+        elif self.auth_type == AuthType.DESKTOP:
+            from auth.desktop import DesktopAuth
+            return DesktopAuth()
 
     def load_note_storage(self):
         from notes.file_system import FileSystemNotes
@@ -45,17 +51,24 @@ class GlobalConfig:
         auth_type = get_env(
             key, mandatory=False, default=AuthType.PASSWORD.value
         )
-        try:
-            auth_type = AuthType(auth_type.lower())
-        except ValueError:
+        # The desktop type is selected by FLATNOTES_DESKTOP, never by this key.
+        valid_values = [
+            value.value for value in AuthType if value != AuthType.DESKTOP
+        ]
+        if auth_type.lower() not in valid_values:
             logger.error(
                 f"Invalid value '{auth_type}' for {key}. "
                 + "Must be one of: "
-                + ", ".join([auth_type.value for auth_type in AuthType])
+                + ", ".join(valid_values)
                 + "."
             )
             sys.exit(1)
-        return auth_type
+        return AuthType(auth_type.lower())
+
+    def _load_desktop(self):
+        """True when running as the local server of the desktop app."""
+        key = "FLATNOTES_DESKTOP"
+        return get_env(key, mandatory=False, default=False, cast_bool=True)
 
     def _quick_access_hide(self):
         key = "FLATNOTES_QUICK_ACCESS_HIDE"
@@ -129,6 +142,7 @@ class AuthType(str, Enum):
     PASSWORD = "password"
     TOTP = "totp"
     OIDC = "oidc"
+    DESKTOP = "desktop"
 
 
 class BrandingSettings(CustomBaseModel):
@@ -161,3 +175,4 @@ class GlobalConfigResponseModel(BrandingSettings):
     quick_access_limit: int
     search_disabled: bool
     auth_provider: str = ""
+    desktop: bool = False

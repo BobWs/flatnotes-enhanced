@@ -23,3 +23,10 @@ def storage(notes_dir):
     from notes.file_system import FileSystemNotes
 
     return FileSystemNotes()
+
+
+@pytest.fixture(scope="session")
+def app_root(tmp_path_factory):
+    from support import make_app_root
+
+    return make_app_root(tmp_path_factory.mktemp("app-root"))

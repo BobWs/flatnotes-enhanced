@@ -21,3 +21,9 @@ brand_logo_not_found = "No branding logo has been configured."
 brand_icon_not_found = "No branding favicon has been configured."
 
 read_only_mode = "This instance is read-only."
+
+session_required = "Open this notes folder from the desktop app."
+host_not_allowed = "Request rejected: unexpected Host header."
+origin_not_allowed = "Request rejected: unexpected Origin header."
+not_in_desktop_app = "This feature is not available in the desktop app."
+desktop_nonce_invalid = "The launch link is invalid or has already been used."

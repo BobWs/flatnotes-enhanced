@@ -113,15 +113,19 @@ def get_env(
 def replace_base_href(html_file, path_prefix):
     """Replace the href value for the base element in an HTML file."""
     base_path = path_prefix + "/"
-    logger.info(
-        f"Replacing href value for base element in '{html_file}' "
-        + f"with '{base_path}'."
-    )
     with open(html_file, "r", encoding="utf-8") as f:
         html = f.read()
     pattern = r'(<base\s+href=")[^"]*(")'
     replacement = r"\1" + base_path + r"\2"
     updated_html = re.sub(pattern, replacement, html, flags=re.IGNORECASE)
+    if updated_html == html:
+        # Already correct. Not writing also lets the app run from a folder
+        # that is read-only, such as an installed desktop app.
+        return
+    logger.info(
+        f"Replacing href value for base element in '{html_file}' "
+        + f"with '{base_path}'."
+    )
     with open(html_file, "w", encoding="utf-8") as f:
         f.write(updated_html)
 
