@@ -60,15 +60,23 @@ class DesktopServer:
         self.preferred_port = port
         self.proc = None
         self.ready = None
+        self.stdout_lines = []
         self._lines = queue.Queue()
 
     def start(self):
         self.data_dir.mkdir(parents=True, exist_ok=True)
         self._stderr_path = self.data_dir / "stderr.txt"
+        # Set FLATNOTES_DESKTOP_BINARY to run the packaged server instead of
+        # the Python source, so the same tests can check a built bundle.
+        packaged = os.environ.get("FLATNOTES_DESKTOP_BINARY")
+        launcher = (
+            [packaged]
+            if packaged
+            else [sys.executable, str(SERVER_DIR / "desktop_entry.py")]
+        )
         self.proc = subprocess.Popen(
             [
-                sys.executable,
-                str(SERVER_DIR / "desktop_entry.py"),
+                *launcher,
                 "--notes-dir",
                 str(self.notes_dir),
                 "--data-dir",
@@ -97,6 +105,7 @@ class DesktopServer:
 
     def _read_stdout(self):
         for line in self.proc.stdout:
+            self.stdout_lines.append(line)
             self._lines.put(line)
         self._lines.put("")
 

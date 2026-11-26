@@ -127,7 +127,7 @@ def seed_settings_database(notes_dir, state_dir, logger):
             os.remove(target)
 
 
-def announce_when_ready(server, port, nonce):
+def announce_when_ready(server, port, nonce, stream):
     while not server.started:
         if server.should_exit:
             return
@@ -141,6 +141,7 @@ def announce_when_ready(server, port, nonce):
                 "nonce": nonce,
             }
         ),
+        file=stream,
         flush=True,
     )
 
@@ -152,6 +153,9 @@ def stop_when_stdin_closes(server):
 
 def main(argv=None):
     args = parse_args(argv)
+    # stdout carries the ready message and nothing else, so whatever the
+    # server or its libraries print goes to stderr instead.
+    ready_stream, sys.stdout = sys.stdout, sys.stderr
     notes_dir = os.path.abspath(args.notes_dir)
     data_dir = os.path.abspath(args.data_dir)
     app_root = os.path.abspath(args.app_root or default_app_root())
@@ -205,11 +209,12 @@ def main(argv=None):
             access_log=False,
             loop="asyncio",
             http="h11",
+            ws="none",
         )
     )
     threading.Thread(
         target=announce_when_ready,
-        args=(server, port, server_app.auth.launch_nonce),
+        args=(server, port, server_app.auth.launch_nonce, ready_stream),
         daemon=True,
     ).start()
     if args.exit_on_stdin_close:

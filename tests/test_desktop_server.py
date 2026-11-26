@@ -63,6 +63,12 @@ def test_ready_message_describes_the_running_server(server):
     assert server.nonce
 
 
+def test_stdout_carries_only_the_ready_message(server):
+    server.stop()
+    assert len(server.stdout_lines) == 1
+    assert server.stdout_lines[0].strip() != ""
+
+
 def test_server_listens_on_loopback_only(server):
     with server.client() as client:
         assert client.get("/health").status_code == 200

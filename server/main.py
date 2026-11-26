@@ -13,9 +13,9 @@ from pathlib import Path
 def get_module_version() -> str:
     """Read version from package.json in the app root"""
     try:
-        # Path: /app/server/main.py -> go up twice to /app/package.json
-        package_json_path = Path(__file__).parent.parent / "package.json"
-        with open(package_json_path, 'r', encoding='utf-8') as f:
+        # The app root is the working directory, which is also where
+        # client/dist is found: /app in Docker, the bundle in the desktop app.
+        with open(Path("package.json"), 'r', encoding='utf-8') as f:
             data = json.load(f)
             return data.get("version", "unknown")
     except Exception as e:
