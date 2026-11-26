@@ -41,25 +41,34 @@ and returns 412 if the note changed; `GET /api/config` returns
   conflict detection, state path override, desktop auth + launcher.
   Run the tests with `uv sync` then `pytest`.
 
-## Next: Session 2 (frontend and Tauri shell, Linux)
+- Session 2 (frontend, shell, packaging; Linux): desktop auth type in the
+  frontend, no service worker and no sharing UI in desktop mode, conflict
+  dialog on 412 (note save and viewer checkboxes), PyInstaller bundle,
+  Tauri 2 shell. Build everything with `desktop/scripts/build-linux.sh`.
 
-Frontend:
-- Treat `authType: "desktop"` like `none` (no login redirect).
-- Do not register the service worker when `config.desktop`.
-- Hide Shares navigation when `config.desktop`.
-- Send `expectedLastModified` on save, update it from each response, and
-  handle 412 with a dialog: reload / overwrite / save as copy / cancel.
-- On 401 show "reopen the app" instead of the login page.
+## How the pieces fit
 
-Shell: onboarding page and native folder picker (before the server
-starts), sidecar spawn and ready-line parsing, stdin-close shutdown,
-single instance, menu items (change folder, reveal folder, open log).
+- `desktop/src-tauri` is the Tauri 2 shell (Rust). It spawns the bundled
+  server (`resources/flatnotes-server`) with `std::process::Command`, so the
+  web page has no way to start programs. The shell's own start page
+  (`desktop/ui`) is the only page with Tauri access.
+- Shell settings (`config.json`: notes folder, last port) live in the OS
+  app-config folder; server data and logs in the OS app-data folder.
+- `FLATNOTES_SERVER_DIR` overrides where the shell looks for the server
+  (for development runs of `cargo run`).
+- Tests: `pytest` (server, also against a bundle with
+  `FLATNOTES_DESKTOP_BINARY`), `cargo test` in `desktop/src-tauri`,
+  `python desktop/scripts/verify-bundle.py` (bundle only).
 
-Packaging: PyInstaller `--onedir`, not `--onefile`. Data files:
-`client/dist` and `package.json`. `main.get_module_version` reads
-`package.json` from the folder above `main.py`, which will not exist in a
-bundle: pass the version in instead. The launcher forces asyncio/h11, so
-no uvloop/httptools hidden imports are needed. Exclude OIDC/local auth.
+## Next
+
+- Session 3: GitHub Actions (Ubuntu, Windows, macOS; Node 22) building the
+  bundle and the shell, running all tests.
+- Session 4: Windows installer. The shell already starts the server without
+  a console window (`CREATE_NO_WINDOW`) but this is untested on Windows.
+- Session 5: macOS signing and notarization. The macOS app menu (About,
+  Hide, Quit under the app name) is not written yet; add it there.
+- Public releases: an updater, code-signing for Windows.
 
 ## Known issues to schedule
 
