@@ -248,3 +248,9 @@ dist
 .vscode/
 data/
 /notes/
+
+# Desktop app
+desktop/build/
+desktop/src-tauri/resources/flatnotes-server/
+desktop/src-tauri/target/
+desktop/src-tauri/gen/

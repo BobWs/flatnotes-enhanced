@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Flatnotes</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #ffffff;
+        --text: #1f2328;
+        --muted: #656d76;
+        --brand: #ffa76c;
+        --brand-text: #1f2328;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #1c1c1e;
+          --text: #f2f2f2;
+          --muted: #a0a0a8;
+        }
+      }
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+      }
+      body {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: var(--bg);
+        color: var(--text);
+        font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+      main {
+        max-width: 28rem;
+        padding: 0 1.5rem;
+        text-align: center;
+      }
+      h1 {
+        margin: 0 0 0.75rem;
+        font-size: 1.75rem;
+        font-weight: 600;
+      }
+      p {
+        margin: 0 0 1.5rem;
+        color: var(--muted);
+        line-height: 1.5;
+      }
+      button {
+        padding: 0.7rem 1.4rem;
+        border: 0;
+        border-radius: 0.5rem;
+        background: var(--brand);
+        color: var(--brand-text);
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      button:disabled {
+        opacity: 0.6;
+        cursor: default;
+      }
+      #status {
+        min-height: 1.5rem;
+        margin: 1rem 0 0;
+        font-size: 0.9rem;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Welcome to Flatnotes</h1>
+      <p>
+        Your notes are plain markdown files. Choose the folder where they
+        live, or an empty folder to start fresh. Nothing is uploaded anywhere.
+      </p>
+      <button id="choose" type="button">Choose notes folder</button>
+      <p id="status" role="status"></p>
+    </main>
+    <script src="start.js"></script>
+  </body>
+</html>
