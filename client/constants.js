@@ -20,4 +20,5 @@ export const authTypes = {
   password: "password",
   totp: "totp",
   oidc: "oidc",
+  desktop: "desktop",
 };

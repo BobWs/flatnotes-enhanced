@@ -203,7 +203,9 @@ getConfig()
       // Offline cache (PWA)
       const offlineEnabled = prefs.offline_cache_enabled === true;
       globalStore.offlineCacheEnabled = offlineEnabled;
-      if (offlineEnabled) {
+      // The desktop app serves its own files, so it never uses the service
+      // worker, even if this preference was imported from a Docker install.
+      if (offlineEnabled && !data.desktop) {
         initPwa().then(() => setOfflineCache(true));
       }
       // Date formatting preferences

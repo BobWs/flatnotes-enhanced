@@ -268,8 +268,8 @@
         </label>
       </div>
 
-      <!-- Offline caching (PWA) -->
-      <div class="flex items-center justify-between p-5 rounded-lg border border-theme-border bg-theme-background">
+      <!-- Offline caching (PWA) — not applicable to the desktop app -->
+      <div v-if="!globalStore.config.desktop" class="flex items-center justify-between p-5 rounded-lg border border-theme-border bg-theme-background">
         <div class="min-w-0 pr-4">
           <p class="text-sm font-medium text-theme-text">Enable offline caching</p>
           <p class="text-xs text-theme-text-muted mt-0.5 leading-relaxed">

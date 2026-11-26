@@ -134,11 +134,15 @@ export async function getNote(title) {
   }
 }
 
-export async function updateNote(title, newTitle, newContent) {
+// expectedLastModified: the lastModified of the note as this client last saw
+// it. When given, the server rejects the update with 412 if the note has been
+// changed since, instead of overwriting that change.
+export async function updateNote(title, newTitle, newContent, expectedLastModified) {
   try {
     const response = await api.patch(`api/notes/${title.split("/").map(encodeURIComponent).join("/")}`, {
       newTitle: newTitle,
       newContent: newContent,
+      expectedLastModified: expectedLastModified ?? undefined,
     });
     return new Note(response.data);
   } catch (response) {

@@ -231,7 +231,7 @@ const menuItems = computed(() => {
       icon: mdiShareVariant,
       command: () => router.push({ name: "shares" }),
       title: "Manage all share links",
-      visible: !showcaseMode,
+      visible: !showcaseMode && !globalStore.config.desktop,
     },    
     {
       label: "Archive",
@@ -307,7 +307,7 @@ function toggleMenu(event) {
 }
 
 function showLogOutButton() {
-  return ![authTypes.none, authTypes.readOnly].includes(globalStore.config.authType);
+  return ![authTypes.none, authTypes.readOnly, authTypes.desktop].includes(globalStore.config.authType);
 }
 
 async function openNewNoteModal() {

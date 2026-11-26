@@ -6,6 +6,15 @@
     @close="isShareModalVisible = false"
   />
 
+  <!-- Note Changed Elsewhere Modal -->
+  <NoteConflictModal
+    v-model="isConflictModalVisible"
+    :title="note.title"
+    @copy="conflictSaveCopy"
+    @overwrite="conflictOverwrite"
+    @reload="conflictReload"
+  />
+
   <!-- Confirm Deletion Modal -->
   <ConfirmModal
     v-model="isDeleteModalVisible"
@@ -199,7 +208,7 @@
 
             <!-- Share button — brand color + "Shared" label when note has active links -->
             <CustomButton
-              v-show="canModify && !isNewNote && !globalStore.config.searchDisabled"
+              v-show="canModify && !isNewNote && !globalStore.config.searchDisabled && !globalStore.config.desktop"
               :label="isShared ? 'Shared' : 'Share'"
               :iconPath="mdiShareVariant"
               @click="isShareModalVisible = true"
@@ -258,6 +267,9 @@
           :title="note.title"
           :folder="noteFolder"
           :tags="noteTags"
+          :lastModified="note.lastModified"
+          @saved="(saved) => (note = saved)"
+          @conflict="isConflictModalVisible = true"
           class="toast-viewer pb-4"
         />
 
@@ -351,6 +363,7 @@ import {
 } from "../api.js";
 import { Note } from "../classes.js";
 import ConfirmModal from "../components/ConfirmModal.vue";
+import NoteConflictModal from "../components/NoteConflictModal.vue";
 import ShareModal from "../components/ShareModal.vue";
 import CustomButton from "../components/CustomButton.vue";
 import TagAutocomplete from "../components/TagAutocomplete.vue";
@@ -377,6 +390,9 @@ const editMode = ref(false);
 const globalStore = useGlobalStore();
 const isShareModalVisible = ref(false);
 const isSaveChangesModalVisible = ref(false);
+const isConflictModalVisible = ref(false);
+// The save that the server refused because the note changed elsewhere.
+let conflictedSave = null;
 const isDeleteModalVisible = ref(false);
 const isArchiveModalVisible = ref(false);
 const isDraftModalVisible = ref(false);
@@ -523,7 +539,7 @@ const isPinned = computed(() => {
 const noteShares = ref([]);
 
 async function loadNoteShares() {
-  if (isNewNote.value || !note.value.title) {
+  if (isNewNote.value || !note.value.title || globalStore.config.desktop) {
     noteShares.value = [];
     return;
   }
@@ -802,13 +818,18 @@ function saveNew(newTitle, newContent, close = false) {
     .catch(noteSaveFailure);
 }
 
-function saveExisting(newTitle, newContent, close = false) {
+function saveExisting(
+  newTitle,
+  newContent,
+  close = false,
+  expectedLastModified = note.value.lastModified,
+) {
   if (newTitle == note.value.title && newContent == note.value.content) {
     noteSaveSuccess(close);
     return;
   }
 
-  updateNote(note.value.title, newTitle, newContent)
+  updateNote(note.value.title, newTitle, newContent, expectedLastModified)
     .then((data) => {
       clearDraft();
       note.value = data;
@@ -816,11 +837,60 @@ function saveExisting(newTitle, newContent, close = false) {
       noteSaveSuccess(close);
       loadFolderNotes();
     })
+    .catch((error) => {
+      conflictedSave = { newTitle, newContent, close };
+      noteSaveFailure(error);
+    });
+}
+
+// The user chose to keep their version over the change made elsewhere. The
+// note is read again first so the save is still checked against what is on
+// disk now.
+function conflictOverwrite() {
+  getNote(note.value.title)
+    .then((current) => {
+      const { newTitle, newContent, close } = conflictedSave;
+      saveExisting(newTitle, newContent, close, current.lastModified);
+    })
+    .catch(noteSaveFailure);
+}
+
+// Show what is on disk now and drop the unsaved edits.
+function conflictReload() {
+  getNote(note.value.title)
+    .then((current) => {
+      clearDraft();
+      note.value = current;
+      editMode.value = false;
+      unsavedChanges.value = false;
+      setBeforeUnloadConfirmation(false);
+    })
+    .catch(noteSaveFailure);
+}
+
+// Keep the user's version as a new note, then show what is on disk now.
+function conflictSaveCopy() {
+  const now = new Date();
+  const pad = (n) => String(n).padStart(2, "0");
+  const copyTitle =
+    `${note.value.title} (conflict copy ` +
+    `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ` +
+    `${pad(now.getHours())}-${pad(now.getMinutes())}-${pad(now.getSeconds())})`;
+  createNote(copyTitle, conflictedSave.newContent)
+    .then(() => {
+      toast.add(
+        getToastOptions(`Your version was saved as '${copyTitle}'.`, "Copy saved", "success"),
+      );
+      loadFolderNotes();
+      conflictReload();
+    })
     .catch(noteSaveFailure);
 }
 
 function noteSaveFailure(error) {
-  if (error.response?.status === 409) {
+  if (error.response?.status === 412) {
+    isConflictModalVisible.value = true;
+  } else if (error.response?.status === 409) {
     toast.add(
       getToastOptions(
         "A note with this title already exists. Please try again with a new title.",

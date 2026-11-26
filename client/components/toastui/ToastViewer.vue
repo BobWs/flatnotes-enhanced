@@ -23,7 +23,11 @@ const props = defineProps({
   title: { type: String, default: null },
   folder: { type: String, default: null },
   tags: { type: Array, default: () => [] },
+  // lastModified of the note being shown. Checkbox toggles are saved against
+  // it so they cannot overwrite a change made elsewhere.
+  lastModified: { type: Number, default: null },
 });
+const emit = defineEmits(["saved", "conflict"]);
 
 const viewerElement = ref();
 let viewerInstance = null;
@@ -50,6 +54,11 @@ const variables = {
   folder: props.folder || "",
   tags: props.tags ? props.tags.map(formatTagDisplay).join(", ") : "",
 };
+
+let currentLastModified = props.lastModified;
+watch(() => props.lastModified, (value) => {
+  currentLastModified = value;
+});
 
 watch([() => props.title, () => props.created, () => props.updated, () => props.folder, () => props.tags], () => {
   variables.title = formatTitleDisplay(props.title || "", props.folder || "");
@@ -648,11 +657,14 @@ function processCheckboxes(el) {
       isSaving = true;
       viewerElement.value && viewerElement.value.classList.add('fn-saving');
       try {
-        await updateNote(props.title, props.title, newMarkdown);
-      } catch {
+        const saved = await updateNote(props.title, props.title, newMarkdown, currentLastModified ?? undefined);
+        currentLastModified = saved.lastModified;
+        emit("saved", saved);
+      } catch (error) {
         // Revert on failure
         currentMarkdown = liveMd;
         fresh.checked = !nowChecked;
+        if (error.response?.status === 412) emit("conflict");
       } finally {
         isSaving = false;
         viewerElement.value && viewerElement.value.classList.remove('fn-saving');
