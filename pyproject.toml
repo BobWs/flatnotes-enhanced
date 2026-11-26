@@ -28,6 +28,10 @@ dev = [
     "isort",
     "pytest",
 ]
+# Only needed to build the desktop app: uv sync --group desktop
+desktop = [
+    "pyinstaller",
+]
 
 [tool.isort]
 profile = "black"
