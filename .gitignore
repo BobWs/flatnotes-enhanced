@@ -254,3 +254,4 @@ desktop/build/
 desktop/src-tauri/resources/flatnotes-server/
 desktop/src-tauri/target/
 desktop/src-tauri/gen/
+!packaging/pyinstaller/*.spec
