@@ -45,6 +45,11 @@ and returns 412 if the note changed; `GET /api/config` returns
   frontend, no service worker and no sharing UI in desktop mode, conflict
   dialog on 412 (note save and viewer checkboxes), PyInstaller bundle,
   Tauri 2 shell. Build everything with `desktop/scripts/build-linux.sh`.
+- Session 3 (CI): `.github/workflows/desktop.yml` builds, tests and packages
+  on Linux (deb, AppImage), Windows (NSIS installer) and macOS (dmg).
+  Installers are unsigned. Run it from the Actions tab ("Desktop", Run
+  workflow) or by opening a pull request that touches the desktop files.
+  Artifacts are kept for 14 days.
 
 ## How the pieces fit
 
@@ -62,13 +67,20 @@ and returns 412 if the note changed; `GET /api/config` returns
 
 ## Next
 
-- Session 3: GitHub Actions (Ubuntu, Windows, macOS; Node 22) building the
-  bundle and the shell, running all tests.
 - Session 4: Windows installer. The shell already starts the server without
   a console window (`CREATE_NO_WINDOW`) but this is untested on Windows.
 - Session 5: macOS signing and notarization. The macOS app menu (About,
   Hide, Quit under the app name) is not written yet; add it there.
 - Public releases: an updater, code-signing for Windows.
+
+## Releasing
+
+1. Set the same version in `package.json` and `desktop/src-tauri/Cargo.toml`
+   (also `desktop/package.json` to keep them aligned).
+2. Push a tag `desktop-v<version>`. The workflow fails early if the tag and
+   the two versions differ, then creates a draft GitHub release with the
+   installers once all three builds pass.
+3. Check the installers, then publish the draft by hand.
 
 ## Known issues to schedule
 
