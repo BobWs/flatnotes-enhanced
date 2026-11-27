@@ -1,0 +1,93 @@
+# Desktop edition: status and contracts
+
+Plan: Tauri 2 shell + this FastAPI server as a sidecar. Linux for
+development, then Windows, then macOS. Notes stay plain Markdown files.
+
+## Contracts (stable, the shell depends on them)
+
+Start the server (dev: `python server/desktop_entry.py ...`):
+
+    desktop_entry.py --notes-dir DIR --data-dir DIR [--port N]
+                     [--app-root DIR] [--exit-on-stdin-close]
+
+- Binds 127.0.0.1 only. `--port` is a preference; a free port is used if
+  it is taken. The shell should store the reported port and pass it next
+  time, so the browser origin (and its localStorage) stays the same.
+- stdout carries exactly one line once the server accepts connections:
+  `{"status":"ready","port":N,"pid":N,"nonce":"..."}`. Everything else
+  goes to stderr and `<data-dir>/logs/server.log` (rotating).
+- Open `http://127.0.0.1:<port>/api/desktop/session?nonce=<nonce>` once.
+  It sets the HttpOnly session cookie and redirects to `/`. The nonce
+  works once. Without the cookie every API call returns 401.
+- Stop by closing the server's stdin (also happens if the shell dies).
+- Exit code != 0 and a message on stderr if the notes folder or frontend
+  build is missing.
+- `--app-root` holds `client/dist`. Default: repo root, or the bundle
+  directory when frozen.
+
+Environment (set by the launcher, not by users): `FLATNOTES_DESKTOP`,
+`FLATNOTES_STATE_PATH`, `FLATNOTES_PORT`. Settings DB and search index
+live in `<data-dir>/folders/<hash of notes path>/`. A folder's existing
+`.flatnotes/flatnotes.db` is imported once on first open.
+
+API additions: `PATCH /api/notes/{title}` accepts `expectedLastModified`
+and returns 412 if the note changed; `GET /api/config` returns
+`desktop: true` and `authType: "desktop"`. In desktop mode `/api/share*`,
+`/docs` and `/openapi.json` return 404 and no update check is made.
+
+## Done
+
+- Session 1 (backend): data-loss fix for index rebuilds, atomic writes,
+  conflict detection, state path override, desktop auth + launcher.
+  Run the tests with `uv sync` then `pytest`.
+
+- Session 2 (frontend, shell, packaging; Linux): desktop auth type in the
+  frontend, no service worker and no sharing UI in desktop mode, conflict
+  dialog on 412 (note save and viewer checkboxes), PyInstaller bundle,
+  Tauri 2 shell. Build everything with `desktop/scripts/build-linux.sh`.
+- Session 3 (CI): `.github/workflows/desktop.yml` builds, tests and packages
+  on Linux (deb, AppImage), Windows (NSIS installer) and macOS (dmg).
+  Installers are unsigned. Run it from the Actions tab ("Desktop", Run
+  workflow) or by opening a pull request that touches the desktop files.
+  Artifacts are kept for 14 days.
+
+## How the pieces fit
+
+- `desktop/src-tauri` is the Tauri 2 shell (Rust). It spawns the bundled
+  server (`resources/flatnotes-server`) with `std::process::Command`, so the
+  web page has no way to start programs. The shell's own start page
+  (`desktop/ui`) is the only page with Tauri access.
+- Shell settings (`config.json`: notes folder, last port) live in the OS
+  app-config folder; server data and logs in the OS app-data folder.
+- `FLATNOTES_SERVER_DIR` overrides where the shell looks for the server
+  (for development runs of `cargo run`).
+- Tests: `pytest` (server, also against a bundle with
+  `FLATNOTES_DESKTOP_BINARY`), `cargo test` in `desktop/src-tauri`,
+  `python desktop/scripts/verify-bundle.py` (bundle only).
+
+## Next
+
+- Session 4: Windows installer. The shell already starts the server without
+  a console window (`CREATE_NO_WINDOW`) but this is untested on Windows.
+- Session 5: macOS signing and notarization. The macOS app menu (About,
+  Hide, Quit under the app name) is not written yet; add it there.
+- Public releases: an updater, code-signing for Windows.
+
+## Releasing
+
+1. Set the same version in `package.json` and `desktop/src-tauri/Cargo.toml`
+   (also `desktop/package.json` to keep them aligned).
+2. Push a tag `desktop-v<version>`. The workflow fails early if the tag and
+   the two versions differ, then creates a draft GitHub release with the
+   installers once all three builds pass.
+3. Check the installers, then publish the draft by hand.
+
+## Known issues to schedule
+
+- Every search, tags and folders request runs a full index sync (one
+  stat per note). Slow on SMB/NFS with many notes: throttle it.
+- Attachments storage creates `attachments/` in the notes folder on
+  start, so a read-only folder fails to open. Needs a read-only mode.
+- Attachment writes are not atomic yet (notes and metadata are).
+- Docker installs keep unused old index files in `.flatnotes/` after the
+  index moved to `.flatnotes/index/`. They can be deleted.
