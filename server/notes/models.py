@@ -1,5 +1,6 @@
 from typing import List, Optional
 import re
+import sys
 
 from pydantic import Field, field_validator
 from typing_extensions import Annotated
@@ -9,6 +10,12 @@ from helpers import CustomBaseModel, strip_whitespace
 # Characters that are invalid in note paths.
 # Forward-slash is intentionally excluded so folder paths like "work/todo" work.
 INVALID_NOTE_PATH_CHARS = re.compile(r'[<>:"\\|?*\x00]')
+
+# Names Windows treats as devices, so a note called "con" would be written to
+# the console instead of to a file.
+WINDOWS_RESERVED_NAMES = re.compile(
+    r"(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$", re.IGNORECASE
+)
 
 
 def is_valid_note_path(value: str) -> str:
@@ -23,6 +30,14 @@ def is_valid_note_path(value: str) -> str:
         raise ValueError(
             "Note path must be relative and must not contain empty, '.' or "
             "'..' segments"
+        )
+    if sys.platform == "win32" and any(
+        WINDOWS_RESERVED_NAMES.match(segment) or segment.endswith((" ", "."))
+        for segment in value.split("/")
+    ):
+        raise ValueError(
+            "On Windows a name cannot be CON, PRN, AUX, NUL, COM1-9 or "
+            "LPT1-9 and cannot end in a space or a dot"
         )
     return value
 
