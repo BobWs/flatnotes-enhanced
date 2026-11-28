@@ -50,6 +50,12 @@ and returns 412 if the note changed; `GET /api/config` returns
   Installers are unsigned. Run it from the Actions tab ("Desktop", Run
   workflow) or by opening a pull request that touches the desktop files.
   Artifacts are kept for 14 days.
+- Session 4 (Windows): CI installs each platform's package and runs
+  `desktop/scripts/smoke-installed.py` against it: the server starts, refuses
+  requests without a session, keeps its state out of the notes folder, and
+  stops when the app is killed. On Windows, note names that Windows reserves
+  (CON, NUL, COM1 ...) or that end in a space or dot are rejected, and note
+  writes retry briefly when antivirus or a sync client holds the file.
 
 ## How the pieces fit
 
@@ -67,8 +73,8 @@ and returns 412 if the note changed; `GET /api/config` returns
 
 ## Next
 
-- Session 4: Windows installer. The shell already starts the server without
-  a console window (`CREATE_NO_WINDOW`) but this is untested on Windows.
+- Windows installer is unsigned, so SmartScreen warns on first run. Signing
+  needs a certificate (see Public releases below). Not yet decided.
 - Session 5: macOS signing and notarization. The macOS app menu (About,
   Hide, Quit under the app name) is not written yet; add it there.
 - Public releases: an updater, code-signing for Windows.
