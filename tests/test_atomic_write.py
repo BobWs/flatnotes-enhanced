@@ -126,3 +126,39 @@ def test_note_and_metadata_writes_are_atomic(storage, notes_dir, monkeypatch):
 
     assert storage.get("work/todo").content == "one"
     assert _leftovers(notes_dir / "work") == []
+
+
+def _deny_replace(monkeypatch, times):
+    real_replace = os.replace
+    calls = []
+
+    def replace(source, target):
+        calls.append(target)
+        if len(calls) <= times:
+            raise PermissionError("in use by another process")
+        real_replace(source, target)
+
+    monkeypatch.setattr(helpers.os, "replace", replace)
+    monkeypatch.setattr(helpers.time, "sleep", lambda seconds: None)
+    return calls
+
+
+def test_a_briefly_locked_target_is_retried(tmp_path, monkeypatch):
+    target = tmp_path / "note.md"
+    target.write_text("original", encoding="utf-8")
+    calls = _deny_replace(monkeypatch, times=3)
+    atomic_write_text(str(target), "replacement")
+    assert target.read_text(encoding="utf-8") == "replacement"
+    assert len(calls) == 4
+    assert _leftovers(tmp_path) == []
+
+
+def test_a_target_that_stays_locked_keeps_the_original(tmp_path, monkeypatch):
+    target = tmp_path / "note.md"
+    target.write_text("original", encoding="utf-8")
+    calls = _deny_replace(monkeypatch, times=10**6)
+    with pytest.raises(PermissionError):
+        atomic_write_text(str(target), "replacement")
+    assert len(calls) == helpers.REPLACE_ATTEMPTS
+    assert target.read_text(encoding="utf-8") == "original"
+    assert _leftovers(tmp_path) == []

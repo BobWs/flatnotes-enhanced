@@ -2,6 +2,7 @@ import os
 import re
 import shutil
 import sys
+import time
 import uuid
 
 from pydantic import BaseModel
@@ -33,6 +34,24 @@ def strip_whitespace(value):
     return value.strip()
 
 
+REPLACE_ATTEMPTS = 10
+REPLACE_RETRY_SECONDS = 0.05
+
+
+def _replace(source, target):
+    """os.replace, tried again for a moment when it is denied. On Windows the
+    target is briefly off limits while antivirus, search indexing or a sync
+    client has it open."""
+    for attempt in range(REPLACE_ATTEMPTS):
+        try:
+            os.replace(source, target)
+            return
+        except PermissionError:
+            if attempt == REPLACE_ATTEMPTS - 1:
+                raise
+            time.sleep(REPLACE_RETRY_SECONDS)
+
+
 def atomic_write_text(filepath, content, exclusive=False):
     """Write text to a file so that a crash or a dropped network share can
     never leave a partial or empty file behind.
@@ -59,7 +78,7 @@ def atomic_write_text(filepath, content, exclusive=False):
                 shutil.copymode(filepath, temp_path)
             except OSError:
                 pass  # Some network filesystems do not support chmod.
-        os.replace(temp_path, filepath)
+        _replace(temp_path, filepath)
     except BaseException:
         if os.path.exists(temp_path):
             os.remove(temp_path)

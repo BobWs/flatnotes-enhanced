@@ -1,6 +1,7 @@
 """The desktop launcher and its local server, run as a real subprocess."""
 
 import hashlib
+import os
 import sqlite3
 import subprocess
 import sys
@@ -59,7 +60,12 @@ def _snapshot(folder):
 def test_ready_message_describes_the_running_server(server):
     assert set(server.ready) == {"status", "port", "pid", "nonce"}
     assert server.ready["status"] == "ready"
-    assert server.ready["pid"] == server.proc.pid
+    # A virtualenv's python.exe on Windows is a launcher that starts the real
+    # interpreter, so only there can a source run report another process id.
+    # The packaged server is a single process everywhere.
+    if os.environ.get("FLATNOTES_DESKTOP_BINARY") or sys.platform != "win32":
+        assert server.ready["pid"] == server.proc.pid
+    assert isinstance(server.ready["pid"], int)
     assert server.nonce
 
 
