@@ -90,6 +90,13 @@ and returns 412 if the note changed; `GET /api/config` returns
 
 ## Known issues to schedule
 
+- Windows cannot open notes named CON, PRN, AUX, NUL, COM1-9, LPT1-9 (also
+  with an extension) or inside a folder with such a name or one that ends in
+  a space or dot. Such files can exist in a folder shared with Linux or a
+  NAS. They are left out of the index and a warning in server.log names each
+  one; the user has to rename them. Any other file that cannot be read is
+  skipped the same way. Tell Windows users in the release notes.
+
 - Every search, tags and folders request runs a full index sync (one
   stat per note). Slow on SMB/NFS with many notes: throttle it.
 - Attachments storage creates `attachments/` in the notes folder on

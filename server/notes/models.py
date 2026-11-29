@@ -18,6 +18,23 @@ WINDOWS_RESERVED_NAMES = re.compile(
 )
 
 
+def is_windows() -> bool:
+    return sys.platform == "win32"
+
+
+def is_windows_unsafe_path(value: str) -> bool:
+    """True on Windows for a note path that Windows cannot store or open.
+
+    The note's own name is not checked for a trailing space or dot, because
+    ".md" is added to it. Folder names are, as Windows drops those characters.
+    """
+    segments = value.split("/")
+    return is_windows() and (
+        any(WINDOWS_RESERVED_NAMES.match(segment) for segment in segments)
+        or any(folder.endswith((" ", ".")) for folder in segments[:-1])
+    )
+
+
 def is_valid_note_path(value: str) -> str:
     """Raise ValueError if value contains characters invalid for note paths."""
     if INVALID_NOTE_PATH_CHARS.search(value):
@@ -31,13 +48,10 @@ def is_valid_note_path(value: str) -> str:
             "Note path must be relative and must not contain empty, '.' or "
             "'..' segments"
         )
-    if sys.platform == "win32" and any(
-        WINDOWS_RESERVED_NAMES.match(segment) or segment.endswith((" ", "."))
-        for segment in value.split("/")
-    ):
+    if is_windows_unsafe_path(value):
         raise ValueError(
             "On Windows a name cannot be CON, PRN, AUX, NUL, COM1-9 or "
-            "LPT1-9 and cannot end in a space or a dot"
+            "LPT1-9, and a folder name cannot end in a space or a dot"
         )
     return value
 

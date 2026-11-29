@@ -33,6 +33,7 @@ from ..models import (
     NoteUpdate,
     SearchResult,
     is_valid_note_path,
+    is_windows_unsafe_path,
 )
 
 MARKDOWN_EXT = ".md"
@@ -74,6 +75,7 @@ class FileSystemNotes(BaseNotes):
             raise NotADirectoryError(
                 f"'{self.storage_path}' is not a valid directory."
             )
+        self._unusable_titles = set()
         self.index = self._load_index()
         self._migrate_metadata()
         self._sync_index_with_retry(optimize=True)
@@ -652,8 +654,37 @@ class FileSystemNotes(BaseNotes):
                     rel = os.path.relpath(full, self.storage_path)
                     # Normalize to forward slashes
                     rel = rel.replace(os.sep, "/")
+                    if self._is_unusable_here(self._strip_ext(rel)):
+                        continue
                     results.append(rel)
         return results
+
+    def _index_file(self, writer, filename: str) -> bool:
+        """Add or update one note in the index. A file that cannot be read is
+        reported once and left out, so one bad file never stops the app."""
+        try:
+            self._add_note_to_index(writer, self._get_by_filename(filename))
+        except (OSError, ValueError) as error:
+            if filename not in self._unusable_titles:
+                self._unusable_titles.add(filename)
+                logger.warning(f"Ignoring '{filename}': {error}")
+            return False
+        return True
+
+    def _is_unusable_here(self, title: str) -> bool:
+        """True for a note this system cannot open, which is then left out of
+        the index. Opening such a file on Windows (a note called "con", say)
+        reaches a device and not the file. Each one is reported once, because
+        every search looks at the whole folder again."""
+        if not is_windows_unsafe_path(title):
+            return False
+        if title not in self._unusable_titles:
+            self._unusable_titles.add(title)
+            logger.warning(
+                f"Ignoring '{title}': Windows cannot open notes with this "
+                "name. Rename the file to use it."
+            )
+        return True
 
     def _sync_index(self, optimize: bool = False, clean: bool = False) -> None:
         indexed = set()
@@ -674,17 +705,12 @@ class FileSystemNotes(BaseNotes):
                     != idx_note["last_modified"]
                 ):
                     logger.info(f"'{idx_filename}' updated")
-                    self._add_note_to_index(
-                        writer, self._get_by_filename(idx_filename)
-                    )
+                    self._index_file(writer, idx_filename)
                     indexed.add(idx_filename)
                 else:
                     indexed.add(idx_filename)
         for filename in self._list_all_note_filenames():
-            if filename not in indexed:
-                self._add_note_to_index(
-                    writer, self._get_by_filename(filename)
-                )
+            if filename not in indexed and self._index_file(writer, filename):
                 logger.info(f"'{filename}' added to index")
         writer.commit(optimize=optimize)
         logger.info("Index synchronized")
@@ -945,6 +971,8 @@ class FileSystemNotes(BaseNotes):
                 full_md = os.path.join(dirpath, fname)
                 rel_md = os.path.relpath(full_md, self.storage_path)
                 title = self._strip_ext(rel_md.replace(os.sep, '/'))
+                if self._is_unusable_here(title):
+                    continue
                 old_meta = os.path.join(dirpath, self._strip_ext(fname) + META_EXT)
                 if not os.path.exists(old_meta):
                     continue
