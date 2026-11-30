@@ -1,3 +1,4 @@
+import os
 import sys
 
 import pytest
@@ -64,12 +65,22 @@ UNUSABLE = ["con.md", "work/aux.md", "work /note.md"]
 USABLE = ["fine.md", "work/also fine.md", "Example .md", "report..md"]
 
 
+def _long(path):
+    """Windows only lets names such as "con" or a folder ending in a space be
+    created or opened with this prefix."""
+    return "\\\\?\\" + str(path) if sys.platform == "win32" else str(path)
+
+
+def _write(path, text="# note"):
+    os.makedirs(_long(path.parent), exist_ok=True)
+    with open(_long(path), "w", encoding="utf-8") as note:
+        note.write(text)
+
+
 def _populate(notes_dir):
     for relative in UNUSABLE + USABLE:
-        path = notes_dir / relative
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text("# note", encoding="utf-8")
-    (notes_dir / "con.meta.json").write_text("{}", encoding="utf-8")
+        _write(notes_dir / relative)
+    _write(notes_dir / "con.meta.json", "{}")
 
 
 def test_windows_skips_existing_notes_it_cannot_open(
@@ -82,7 +93,7 @@ def test_windows_skips_existing_notes_it_cannot_open(
     titles = sorted(result.title for result in storage.search("*"))
     assert titles == ["Example ", "fine", "report.", "work/also fine"]
     assert "Ignoring 'con'" in caplog.text
-    assert (notes_dir / "con.meta.json").exists()
+    assert os.path.exists(_long(notes_dir / "con.meta.json"))
 
 
 def test_each_skipped_note_is_reported_once(notes_dir, monkeypatch, caplog):
@@ -94,6 +105,7 @@ def test_each_skipped_note_is_reported_once(notes_dir, monkeypatch, caplog):
     assert caplog.text.count("Ignoring 'con'") == 1
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="con.md is a device")
 def test_other_systems_still_list_every_note(notes_dir, monkeypatch):
     _populate(notes_dir)
     monkeypatch.setattr(models, "is_windows", lambda: False)
@@ -103,11 +115,9 @@ def test_other_systems_still_list_every_note(notes_dir, monkeypatch):
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows only")
 def test_files_with_reserved_names_do_not_break_startup(notes_dir):
-    # Windows only lets such files be created with the extended-length prefix.
     for name in ("con.md", "aux.md", "nul.md"):
-        with open("\\\\?\\" + str(notes_dir / name), "w") as note:
-            note.write("# note")
-    (notes_dir / "fine.md").write_text("# note", encoding="utf-8")
+        _write(notes_dir / name)
+    _write(notes_dir / "fine.md")
     storage = FileSystemNotes()
     assert [result.title for result in storage.search("*")] == ["fine"]
 
