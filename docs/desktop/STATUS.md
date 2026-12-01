@@ -56,6 +56,11 @@ and returns 412 if the note changed; `GET /api/config` returns
   stops when the app is killed. On Windows, note names that Windows reserves
   (CON, NUL, COM1 ...) or that end in a space or dot are rejected, and note
   writes retry briefly when antivirus or a sync client holds the file.
+- Session 5 (macOS without an Apple account): ad-hoc signing, separate
+  Apple Silicon (aarch64) and Intel (x64) installers, the macOS app menu
+  (About, Hide, Quit, Window), SHA256SUMS.txt on releases, and
+  `docs/desktop/INSTALL.md` for users. CI checks the ad-hoc signature of the
+  installed app. GitHub stops providing Intel runners in fall 2027.
 
 ## How the pieces fit
 
@@ -75,8 +80,16 @@ and returns 412 if the note changed; `GET /api/config` returns
 
 - Windows installer is unsigned, so SmartScreen warns on first run. Signing
   needs a certificate (see Public releases below). Not yet decided.
-- Session 5: macOS signing and notarization. The macOS app menu (About,
-  Hide, Quit under the app name) is not written yet; add it there.
+- Notarization (macOS) needs a paid Apple Developer account, which the
+  project does not have. Until then the app is signed ad hoc (`-`), as
+  Apple Silicon requires, and users approve it once under System Settings >
+  Privacy & Security (see INSTALL.md). With an account, add: a Developer ID
+  Application certificate and an App Store Connect API key as GitHub secrets,
+  signing of the native files inside the server bundle (PyInstaller
+  `codesign_identity` and an entitlements file with hardened runtime),
+  Tauri's `APPLE_*` variables for the build, and a `spctl`/`stapler` check.
+  Switching from ad hoc to Developer ID does not change the identifier or
+  where user data lives.
 - Public releases: an updater, code-signing for Windows.
 
 ## Releasing

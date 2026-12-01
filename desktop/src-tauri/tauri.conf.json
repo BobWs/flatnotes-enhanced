@@ -36,6 +36,9 @@
     ],
     "resources": {
       "resources/flatnotes-server": "flatnotes-server"
+    },
+    "macOS": {
+      "signingIdentity": "-"
     }
   }
 }
