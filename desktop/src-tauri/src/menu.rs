@@ -27,10 +27,14 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
             )?,
             &MenuItem::with_id(app, REVEAL_FOLDER, "Open Notes Folder", true, None::<&str>)?,
             &MenuItem::with_id(app, OPEN_LOGS, "Open Log Folder", true, None::<&str>)?,
-            &PredefinedMenuItem::separator(app)?,
-            &PredefinedMenuItem::quit(app, None)?,
         ],
     )?;
+    // On macOS, Quit belongs to the app menu.
+    #[cfg(not(target_os = "macos"))]
+    {
+        file.append(&PredefinedMenuItem::separator(app)?)?;
+        file.append(&PredefinedMenuItem::quit(app, None)?)?;
+    }
     let edit = Submenu::with_items(
         app,
         "Edit",
@@ -45,8 +49,48 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
             &PredefinedMenuItem::select_all(app, None)?,
         ],
     )?;
-    app.set_menu(Menu::with_items(app, &[&file, &edit])?)?;
+    let menu = Menu::with_items(app, &[&file, &edit])?;
+    #[cfg(target_os = "macos")]
+    {
+        menu.prepend(&app_menu(app)?)?;
+        menu.append(&window_menu(app)?)?;
+    }
+    app.set_menu(menu)?;
     Ok(())
+}
+
+/// The first menu on macOS, named after the app, holds About, Hide and Quit.
+#[cfg(target_os = "macos")]
+fn app_menu(app: &AppHandle) -> tauri::Result<Submenu<tauri::Wry>> {
+    Submenu::with_items(
+        app,
+        "Flatnotes",
+        true,
+        &[
+            &PredefinedMenuItem::about(app, None, None)?,
+            &PredefinedMenuItem::separator(app)?,
+            &PredefinedMenuItem::hide(app, None)?,
+            &PredefinedMenuItem::hide_others(app, None)?,
+            &PredefinedMenuItem::show_all(app, None)?,
+            &PredefinedMenuItem::separator(app)?,
+            &PredefinedMenuItem::quit(app, None)?,
+        ],
+    )
+}
+
+#[cfg(target_os = "macos")]
+fn window_menu(app: &AppHandle) -> tauri::Result<Submenu<tauri::Wry>> {
+    Submenu::with_items(
+        app,
+        "Window",
+        true,
+        &[
+            &PredefinedMenuItem::minimize(app, None)?,
+            &PredefinedMenuItem::maximize(app, None)?,
+            &PredefinedMenuItem::separator(app)?,
+            &PredefinedMenuItem::close_window(app, None)?,
+        ],
+    )
 }
 
 pub fn handle(app: &AppHandle, event: MenuEvent) {
