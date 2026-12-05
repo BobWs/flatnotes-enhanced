@@ -199,6 +199,15 @@ export async function getTags() {
   }
 }
 
+export async function getUnusableNotes() {
+  try {
+    const response = await api.get("api/unusable-notes");
+    return response.data;
+  } catch (response) {
+    return Promise.reject(response);
+  }
+}
+
 export async function listAttachments() {
   try {
     const response = await api.get("api/attachments");

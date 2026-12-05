@@ -103,15 +103,15 @@
 import Mousetrap from "mousetrap";
 import "mousetrap/plugins/global-bind/mousetrap-global-bind";
 import { useToast } from "primevue/usetoast";
-import { computed, ref, watch, onMounted, onUnmounted } from "vue";
+import { computed, nextTick, ref, watch, onMounted, onUnmounted } from "vue";
 import { RouterView, useRoute } from "vue-router";
 
-import { apiErrorHandler, getConfig, getPrefs, getSavedSearches } from "./api.js";
+import { apiErrorHandler, getConfig, getPrefs, getSavedSearches, getUnusableNotes } from "./api.js";
 import PrimeToast from "./components/PrimeToast.vue";
 import TagSidebar from "./components/TagSidebar.vue";
 import FolderSidebar from "./components/FolderSidebar.vue";
 import { useGlobalStore } from "./globalStore.js";
-import { loadTheme, initThemeListener, cleanupThemeListener, applyBranding, applyBrandFavicon } from "./helpers.js";
+import { loadTheme, initThemeListener, cleanupThemeListener, applyBranding, applyBrandFavicon, getToastOptions } from "./helpers.js";
 import NavBar from "./partials/NavBar.vue";
 import SearchModal from "./partials/SearchModal.vue";
 import LoadingIndicator from "./components/LoadingIndicator.vue";
@@ -234,6 +234,32 @@ getConfig()
       // Leave defaults (disabled, empty)
     }
     loadingIndicator.value.setLoaded();
+    // Tell the user about notes the app cannot show, so they do not seem lost.
+    // The toast host renders once loading is done, so wait for it.
+    try {
+      await nextTick();
+      const unusable = await getUnusableNotes();
+      const key = unusable.map((n) => n.title).join("\n");
+      if (unusable.length && sessionStorage.getItem("fn_unusable_shown") !== key) {
+        sessionStorage.setItem("fn_unusable_shown", key);
+        const shown = unusable.slice(0, 3).map((n) => n.title).join(", ");
+        const more = unusable.length > 3 ? ` and ${unusable.length - 3} more` : "";
+        const detail =
+          unusable.length === 1
+            ? `${shown}: ${unusable[0].reason} Rename or fix the file to show it.`
+            : `${shown}${more}. Rename or fix these files to show them.`;
+        toast.add({
+          ...getToastOptions(
+            detail,
+            unusable.length === 1 ? "A note is hidden" : `${unusable.length} notes are hidden`,
+            "warn",
+          ),
+          life: 20000,
+        });
+      }
+    } catch {
+      // Non-fatal: the notice is only a courtesy
+    }
   })
   .catch((error) => {
     apiErrorHandler(error, toast);

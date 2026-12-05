@@ -28,6 +28,7 @@ from logger import logger
 
 from ..base import BaseNotes, NoteModifiedError
 from ..models import (
+    INVALID_NOTE_PATH_CHARS,
     Note,
     NoteCreate,
     NoteUpdate,
@@ -75,7 +76,8 @@ class FileSystemNotes(BaseNotes):
             raise NotADirectoryError(
                 f"'{self.storage_path}' is not a valid directory."
             )
-        self._unusable_titles = set()
+        # Notes left out of the index, as title -> why, so the app can say so.
+        self._unusable_titles = {}
         self.index = self._load_index()
         self._migrate_metadata()
         self._sync_index_with_retry(optimize=True)
@@ -645,6 +647,7 @@ class FileSystemNotes(BaseNotes):
     def _list_all_note_filenames(self) -> List[str]:
         """Return list of all .md filenames relative to storage_path (includes subdirs)."""
         results = []
+        present = set()
         for dirpath, dirnames, filenames in os.walk(self.storage_path):
             # Skip hidden directories (like .flatnotes, .metadata)
             dirnames[:] = [d for d in dirnames if not d.startswith(".")]
@@ -654,10 +657,23 @@ class FileSystemNotes(BaseNotes):
                     rel = os.path.relpath(full, self.storage_path)
                     # Normalize to forward slashes
                     rel = rel.replace(os.sep, "/")
+                    present.add(self._strip_ext(rel))
                     if self._is_unusable_here(self._strip_ext(rel)):
                         continue
                     results.append(rel)
+        # Forget notes that were renamed or deleted since they were reported.
+        for title in list(self._unusable_titles):
+            if title not in present:
+                del self._unusable_titles[title]
         return results
+
+    def get_unusable_notes(self) -> List[dict]:
+        """Notes in the folder that the app leaves out, and why, so they do
+        not seem to have vanished."""
+        return [
+            {"title": title, "reason": reason}
+            for title, reason in sorted(self._unusable_titles.items())
+        ]
 
     def _index_file(self, writer, filename: str) -> bool:
         """Add or update one note in the index. A file that cannot be read is
@@ -665,8 +681,17 @@ class FileSystemNotes(BaseNotes):
         try:
             self._add_note_to_index(writer, self._get_by_filename(filename))
         except (OSError, ValueError) as error:
-            if filename not in self._unusable_titles:
-                self._unusable_titles.add(filename)
+            title = self._strip_ext(filename)
+            if title not in self._unusable_titles:
+                if INVALID_NOTE_PATH_CHARS.search(title):
+                    reason = 'The name contains one of <>:"\\|?*'
+                elif isinstance(error, UnicodeDecodeError):
+                    reason = "The file is not valid UTF-8 text."
+                elif isinstance(error, OSError):
+                    reason = "The file cannot be read."
+                else:
+                    reason = "The file cannot be used."
+                self._unusable_titles[title] = reason
                 logger.warning(f"Ignoring '{filename}': {error}")
             return False
         return True
@@ -679,7 +704,7 @@ class FileSystemNotes(BaseNotes):
         if not is_windows_unsafe_path(title):
             return False
         if title not in self._unusable_titles:
-            self._unusable_titles.add(title)
+            self._unusable_titles[title] = "Windows cannot open this name."
             logger.warning(
                 f"Ignoring '{title}': Windows cannot open notes with this "
                 "name. Rename the file to use it."

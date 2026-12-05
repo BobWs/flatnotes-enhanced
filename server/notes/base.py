@@ -43,6 +43,11 @@ class BaseNotes(ABC):
         pass
 
     @abstractmethod
+    def get_unusable_notes(self) -> list[dict]:
+        """Get the notes that are left out, each with a title and a reason."""
+        pass
+
+    @abstractmethod
     def get_tags(self, include_archived: bool = False) -> dict[str, int]:
         """Get a dict of tag -> note count for all indexed tags."""
         pass

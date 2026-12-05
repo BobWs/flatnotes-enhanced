@@ -245,6 +245,27 @@ def test_note_lifecycle_through_the_api(server, api):
     assert not list(notes.rglob("*.tmp"))
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows cannot name a file this way")
+def test_notes_the_app_leaves_out_are_listed(make_server, tmp_path):
+    notes = tmp_path / "notes"
+    notes.mkdir()
+    (notes / "fine.md").write_text("# fine", encoding="utf-8")
+    (notes / "Who? Me.md").write_text("# hidden", encoding="utf-8")
+    server = make_server(notes)
+    client = server.signed_in_client()
+    try:
+        listed = client.get("/api/unusable-notes")
+        assert listed.status_code == 200
+        assert [n["title"] for n in listed.json()] == ["Who? Me"]
+        assert [r["title"] for r in client.get("/api/search?term=*").json()] == [
+            "fine"
+        ]
+    finally:
+        client.close()
+    with server.client() as anonymous:
+        assert anonymous.get("/api/unusable-notes").status_code == 401
+
+
 def test_state_lives_outside_the_notes_folder(server, api):
     api.post("/api/notes", json={"title": "n", "content": "x"})
     state = server.data_dir / "folders"

@@ -573,6 +573,11 @@ def get_tags(include_archived: bool = False):
     return note_storage.get_tags(include_archived=include_archived)
 
 
+@router.get("/api/unusable-notes", dependencies=auth_deps)
+def get_unusable_notes():
+    return note_storage.get_unusable_notes()
+
+
 @router.get("/api/folders", dependencies=auth_deps)
 def get_folders():
     return note_storage.get_folders()
