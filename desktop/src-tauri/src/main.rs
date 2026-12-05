@@ -7,6 +7,7 @@ mod session;
 mod sidecar;
 
 use tauri::{Manager, RunEvent};
+use tauri_plugin_window_state::StateFlags;
 
 use session::Session;
 
@@ -18,10 +19,19 @@ fn main() {
                 let _ = window.set_focus();
             }
         }))
+        // Remembers where the window was and how big, between runs.
+        .plugin(
+            tauri_plugin_window_state::Builder::default()
+                .with_state_flags(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED)
+                .build(),
+        )
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(Session::default())
-        .invoke_handler(tauri::generate_handler![session::choose_notes_folder])
+        .invoke_handler(tauri::generate_handler![
+            session::choose_notes_folder,
+            session::opening_folder
+        ])
         .setup(|app| {
             menu::install(app.handle())?;
             session::open_saved(app.handle().clone());

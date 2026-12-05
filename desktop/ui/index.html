@@ -67,17 +67,46 @@
         margin: 1rem 0 0;
         font-size: 0.9rem;
       }
+      [hidden] {
+        display: none !important;
+      }
+      .spinner {
+        width: 1.75rem;
+        height: 1.75rem;
+        margin: 0 auto 1rem;
+        border: 3px solid var(--muted);
+        border-top-color: var(--brand);
+        border-radius: 50%;
+        animation: spin 0.9s linear infinite;
+      }
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .spinner {
+          animation-duration: 3s;
+        }
+      }
     </style>
   </head>
   <body>
     <main>
       <h1>Welcome to Flatnotes</h1>
-      <p>
-        Your notes are plain markdown files. Choose the folder where they
-        live, or an empty folder to start fresh. Nothing is uploaded anywhere.
-      </p>
-      <button id="choose" type="button">Choose notes folder</button>
-      <p id="status" role="status"></p>
+      <div id="opening" hidden>
+        <div class="spinner" aria-hidden="true"></div>
+        <p id="opening-text" role="status"></p>
+      </div>
+      <div id="picker">
+        <p>
+          Your notes are plain markdown files. Choose the folder where they
+          live, or an empty folder to start fresh. Nothing is uploaded
+          anywhere.
+        </p>
+        <button id="choose" type="button">Choose notes folder</button>
+        <p id="status" role="status"></p>
+      </div>
     </main>
     <script src="start.js"></script>
   </body>

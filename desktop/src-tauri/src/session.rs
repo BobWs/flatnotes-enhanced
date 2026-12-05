@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 use std::thread;
 
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 
 use crate::config::Config;
@@ -20,7 +20,13 @@ pub struct Session {
     running: Mutex<Option<Running>>,
     // Held while a folder is being opened so two requests cannot overlap.
     switching: Mutex<()>,
+    // Name of the saved folder while it is opening at start-up, so the start
+    // page can say so instead of asking for a folder.
+    opening: Mutex<Option<String>>,
 }
+
+/// Sent to the start page when the saved folder could not be opened.
+const OPEN_FAILED: &str = "folder-open-failed";
 
 fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex
@@ -64,6 +70,12 @@ fn show_error(app: &AppHandle, message: &str) {
         .blocking_show();
 }
 
+fn folder_name(dir: &Path) -> String {
+    dir.file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| dir.display().to_string())
+}
+
 /// Starts the server for a folder and points the window at it.
 fn launch(app: &AppHandle, notes_dir: &Path) -> Result<(), String> {
     let config_dir = config_dir(app)?;
@@ -84,10 +96,7 @@ fn launch(app: &AppHandle, notes_dir: &Path) -> Result<(), String> {
         sidecar.ready.port, sidecar.ready.nonce
     );
     if let Some(window) = app.get_webview_window("main") {
-        let name = notes_dir
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_else(|| notes_dir.display().to_string());
+        let name = folder_name(notes_dir);
         let _ = window.set_title(&format!("Flatnotes \u{2014} {name}"));
         let target = serde_json::to_string(&url).map_err(|e| e.to_string())?;
         let _ = window.eval(format!("window.location.replace({target})"));
@@ -140,13 +149,16 @@ pub fn change_folder(app: &AppHandle) {
 /// Opens the folder from the last run. Without one the start page stays
 /// and asks for a folder.
 pub fn open_saved(app: AppHandle) {
+    let Ok(config_dir) = config_dir(&app) else {
+        return;
+    };
+    let Some(dir) = Config::load(&config_dir).notes_dir else {
+        return;
+    };
+    // Set before the page can ask. Whether the folder exists is checked on the
+    // thread, because a network folder can take long to answer.
+    *locked(&app.state::<Session>().opening) = Some(folder_name(&dir));
     thread::spawn(move || {
-        let Ok(config_dir) = config_dir(&app) else {
-            return;
-        };
-        let Some(dir) = Config::load(&config_dir).notes_dir else {
-            return;
-        };
         if dir.is_dir() {
             switch_to(&app, &dir);
         } else {
@@ -158,7 +170,19 @@ pub fn open_saved(app: AppHandle) {
                 ),
             );
         }
+        let session = app.state::<Session>();
+        *locked(&session.opening) = None;
+        // On success the page was replaced. Otherwise it asks for a folder.
+        if locked(&session.running).is_none() {
+            let _ = app.emit(OPEN_FAILED, ());
+        }
     });
+}
+
+/// Called by the start page: the folder that is opening, if one is.
+#[tauri::command]
+pub fn opening_folder(session: tauri::State<Session>) -> Option<String> {
+    locked(&session.opening).clone()
 }
 
 /// Called by the start page's button.
