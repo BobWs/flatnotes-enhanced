@@ -61,6 +61,12 @@ and returns 412 if the note changed; `GET /api/config` returns
   (About, Hide, Quit, Window), SHA256SUMS.txt on releases, and
   `docs/desktop/INSTALL.md` for users. CI checks the ad-hoc signature of the
   installed app. GitHub stops providing Intel runners in fall 2027.
+- Session 6 (release preparation): the window remembers its size, position
+  and maximized state (`tauri-plugin-window-state`, saved next to
+  `config.json`); the start page shows "Opening <folder>..." while the saved
+  folder starts instead of the folder button; notes the app leaves out are
+  listed by `GET /api/unusable-notes` and announced once per session in a
+  toast; the LICENSE is installed with the app; version 1.19.0.
 
 ## How the pieces fit
 
@@ -95,7 +101,10 @@ and returns 412 if the note changed; `GET /api/config` returns
 ## Releasing
 
 1. Set the same version in `package.json` and `desktop/src-tauri/Cargo.toml`
-   (also `desktop/package.json` to keep them aligned).
+   (also `desktop/package.json`, `pyproject.toml`, and the lock files that
+   record it: `package-lock.json`, `desktop/package-lock.json`, `uv.lock`
+   and `desktop/src-tauri/Cargo.lock`). The app version comes from
+   `Cargo.toml`; `tauri.conf.json` has no version of its own.
 2. Push a tag `desktop-v<version>`. The workflow fails early if the tag and
    the two versions differ, then creates a draft GitHub release with the
    installers once all three builds pass.
@@ -109,6 +118,10 @@ and returns 412 if the note changed; `GET /api/config` returns
   NAS. They are left out of the index and a warning in server.log names each
   one; the user has to rename them. Any other file that cannot be read is
   skipped the same way. Tell Windows users in the release notes.
+  Names with `< > : " | ? *` are rejected on every system, as in the Docker
+  edition. A note that arrives with such a name (for example created on a
+  Mac with a `?`) is hidden; the app shows a notice with its name and the
+  reason, and it disappears once the file is renamed.
 
 - Every search, tags and folders request runs a full index sync (one
   stat per note). Slow on SMB/NFS with many notes: throttle it.

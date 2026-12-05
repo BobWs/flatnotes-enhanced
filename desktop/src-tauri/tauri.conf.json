@@ -35,7 +35,8 @@
       "icons/icon.ico"
     ],
     "resources": {
-      "resources/flatnotes-server": "flatnotes-server"
+      "resources/flatnotes-server": "flatnotes-server",
+      "../../LICENSE": "LICENSE"
     },
     "macOS": {
       "signingIdentity": "-"

@@ -1,6 +1,6 @@
 [package]
 name = "flatnotes-desktop"
-version = "1.18.2"
+version = "1.19.0"
 description = "Desktop shell for Flatnotes-Enhanced"
 edition = "2021"
 rust-version = "1.77"
