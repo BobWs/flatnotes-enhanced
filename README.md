@@ -28,7 +28,7 @@ Flatnotes-Enhanced elevates the original Flatnotes into a powerful, customizable
 - [Environment Variables](#-environment-variables)
 
 **Desktop edition**
-- [Desktop Edition](#-desktop-edition)
+- [Desktop Edition](#desktop-edition)
 
 **Features**
 - [Preferences Backup & Restore](#-preferences-backup--restore)
@@ -491,7 +491,7 @@ Your preferences (colors, callouts, tag settings, appearance, etc.) are automati
 
 ---
 
-## 🖥️ Desktop Edition
+## Desktop Edition
 
 Flatnotes-Enhanced is also available as a **standalone desktop app** for Windows, macOS and Linux. No Docker, no server — just pick a folder and go.
 
