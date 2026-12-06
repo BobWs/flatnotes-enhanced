@@ -9,6 +9,7 @@
 
 Flatnotes-Enhanced elevates the original Flatnotes into a powerful, customizable, and user-friendly note-taking application. Designed for professionals and enthusiasts, it offers advanced organization, visual customization, and a seamless user experience—all while maintaining simplicity and performance.
 
+> [!NOTE]
 > **Disclaimer:** This is a community fork with limited support. For basic Flatnotes issues, please refer to the [original Flatnotes documentation](https://github.com/Dullage/flatnotes).
 
 ---
@@ -25,6 +26,9 @@ Flatnotes-Enhanced elevates the original Flatnotes into a powerful, customizable
 - [Docker Secrets](#-docker-secrets-advanced)
 - [Manual Installation](#-manual-installation)
 - [Environment Variables](#-environment-variables)
+
+**Desktop edition**
+- [Desktop Edition](#-desktop-edition)
 
 **Features**
 - [Preferences Backup & Restore](#-preferences-backup--restore)
@@ -50,9 +54,12 @@ Flatnotes-Enhanced elevates the original Flatnotes into a powerful, customizable
 
 ---
 
-## 🆕 What's New in v1.18.2
+## 🆕 What's New in v1.19.0
 
-- **Security Release** – Fixes four security issues reported privately. **Upgrading is strongly recommended for every installation.** Technical details will be published in the security advisory in the coming days.
+- **Desktop edition (pre-release)** – Flatnotes-Enhanced now runs as a standalone app on **Windows, macOS (Apple Silicon and Intel) and Linux**, with no Docker or server required. Pick any notes folder, including a mapped drive or NAS share. Notes stay plain Markdown files; the app works offline and sends nothing anywhere.
+  - Download the installers from the [releases page](https://github.com/BobWs/flatnotes-enhanced/releases) — installers are unsigned, so your OS will ask for approval once. See [docs/desktop/INSTALL.md](docs/desktop/INSTALL.md).
+  - New: conflict protection (saving a note that changed elsewhere offers reload/overwrite), atomic writes with antivirus-safe retry, window state memory, and a notice when notes are hidden by filename.
+- **Docker edition** – Shares the same 1.19.0 code. The search index moved to `.flatnotes/index/`, fixing an issue where rebuilding the index could delete `flatnotes.db`, backups and brand assets. Old index files left in `.flatnotes/` are unused and can be deleted.
 
 - View [full changelog](https://github.com/BobWs/flatnotes-enhanced/releases) latest version
 - See the [Changelog](CHANGELOG.md) file for complete version history.
@@ -199,7 +206,8 @@ Flatnotes-Enhanced elevates the original Flatnotes into a powerful, customizable
 
 ## 📸 Screenshots
 
-> **Note:** Some Screenshots of the Enhanced Features
+> [!NOTE]
+> Some Screenshots of the Enhanced Features
 
 | Feature | Screenshot |
 |---------|------------|
@@ -298,6 +306,7 @@ docker compose up -d
 
 Open `http://localhost:8080`.
 
+> [!IMPORTANT]
 > `FLATNOTES_SECRET_KEY` should be a long random string — generate one with `openssl rand -hex 32`. It signs login tokens, so changing it later invalidates existing sessions.
 
 **More deployment examples** — Docker secrets, SSO/OIDC, reverse proxy on a shared Docker network, and Synology/NAS bind mounts — are in the wiki: [Docker Compose Examples](https://github.com/BobWs/flatnotes-enhanced/wiki/Docker-Compose-Examples).
@@ -409,6 +418,7 @@ Open your browser and navigate to `http://localhost:8080`
 
 For production deployments, you can use Docker secrets to store sensitive data instead of environment variables. This keeps passwords and keys out of your compose file and out of `docker inspect` output.
 
+> [!TIP]
 > **Looking for a complete compose file?** See [Docker Compose Examples → Example 2](https://github.com/BobWs/flatnotes-enhanced/wiki/Docker-Compose-Examples) in the wiki. It shows a full working secrets-based setup including the `/data` volume.
 
 ### How it works
@@ -459,7 +469,8 @@ For production deployments, you can use Docker secrets to store sensitive data i
 
 Environment variables still work as a fallback — you don't need to use secrets if you prefer the simpler approach. You can also mix the two: use secrets for passwords and keys, and plain environment variables for non-sensitive settings like `TZ` or `FLATNOTES_AUTH_TYPE`.
 
-> **Note:** Secret files are read at container startup. If you rotate a secret, restart the container (`docker compose up -d --force-recreate`) for the new value to take effect.
+> [!NOTE]
+> Secret files are read at container startup. If you rotate a secret, restart the container (`docker compose up -d --force-recreate`) for the new value to take effect.
 
 ---
 
@@ -475,23 +486,47 @@ Your preferences (colors, callouts, tag settings, appearance, etc.) are automati
 | **Restore** | Select any backup and confirm (requires typing `RESTORE`) |
 | **Safety** | Automatic `pre_restore` backup before any restore operation |
 
-> **Note:** Backups contain **settings only** – your notes are stored as plain markdown files and are never touched by backup/restore.
+> [!NOTE]
+> Backups contain **settings only** – your notes are stored as plain markdown files and are never touched by backup/restore.
 
 ---
 
-## 🐛 Known Issues & Roadmap
+## 🖥️ Desktop Edition
 
-### Known Limitations
+Flatnotes-Enhanced is also available as a **standalone desktop app** for Windows, macOS and Linux. No Docker, no server — just pick a folder and go.
 
-- **Numbered tags** – Tags must start with a letter (e.g., `#project123` instead of `#123`). If you need numbered tags, please open a discussion and I'll consider adding a preference option.
+**Download:** Grab the installer for your system from the [releases page](https://github.com/BobWs/flatnotes-enhanced/releases).
 
-### Current Status
+| System | File |
+|--------|------|
+| Windows 10 and 11 | `Flatnotes_1.19.0_x64-setup.exe` |
+| macOS, Apple Silicon | `Flatnotes_1.19.0_aarch64.dmg` |
+| macOS, Intel | `Flatnotes_1.19.0_x64.dmg` |
+| Linux (Debian/Ubuntu) | `Flatnotes_1.19.0_amd64.deb` |
+| Linux (any distribution) | `Flatnotes_1.19.0_amd64.AppImage` |
 
-- ✅ All other features – stable
+**First run:** the installers are not code-signed, so your OS asks for approval once:
+- **Windows:** SmartScreen → More info → Run anyway. No admin rights needed.
+- **macOS:** open once, click Done, then System Settings → Privacy & Security → Open Anyway. If macOS says "damaged", run `xattr -dr com.apple.quarantine /Applications/Flatnotes.app`.
+- **Linux:** no approval needed.
+
+**What it does:**
+- Opens any notes folder — local, mapped drive, UNC path, or NAS share.
+- Runs entirely on your machine; the built-in server listens on `127.0.0.1` only and stops when the app closes.
+- Settings, search index and logs live in the OS app-data folder, not in your notes folder.
+- Detects when a note changed elsewhere (sync client, another editor) and offers to reload or overwrite instead of silently replacing it.
+- Remembers window size, position and maximized state.
+
+**Not included:** automatic updates (download and reinstall to update), and SMB/SFTP/NFS protocol support (use your OS's native mount — mapped drive or UNC path — instead).
+
+**Hidden notes:** Windows cannot open files named `CON`, `NUL`, `COM1` and so on, and no system allows `< > : " | ? *` in note names. Such notes are hidden and the app shows a notice naming each one so you can rename it. Details in [docs/desktop/INSTALL.md](docs/desktop/INSTALL.md).
+
+---
 
 ## Tags
 
 - `latest` – newest version (multi-arch: `linux/amd64` + `linux/arm64`)
+- `v1.19.0` – Desktop edition (pre-release) + index isolation fix for Docker
 - `v1.18.2` – Security Release – four privately reported issues fixed; upgrading strongly recommended
 - `v1.18.1` – Bug Fix – Code blocks with angle brackets no longer truncate notes
 - `v1.18.0` – Theme Selector – 16 predefined color themes (Dracula, Catppuccin, Gruvbox, Nord, Solarized, Tokyo Night, One)
@@ -577,7 +612,8 @@ Flatnotes-Enhanced can be installed as a Progressive Web App (PWA) and caches no
 - An amber banner appears when offline
 - Cache clears automatically when you disable the feature
 
-> **Note:** Offline access is read-only. For full functionality, you need a server connection.
+> [!NOTE]
+> Offline access is read-only. For full functionality, you need a server connection.
 
 
 ## Date Formatting
@@ -862,6 +898,16 @@ All other auth types (`password`, `totp`, `none`, `read_only`) remain unchanged.
 
 ---
 
+## 🐛 Known Issues & Roadmap
+
+### Known Limitations
+
+- **Numbered tags** – Tags must start with a letter (e.g., `#project123` instead of `#123`). If you need numbered tags, please open a discussion and I'll consider adding a preference option.
+
+### Current Status
+
+- ✅ All other features – stable
+
 ### Future Features
 
 - Wikilink Popup Modal - done!
@@ -870,6 +916,14 @@ All other auth types (`password`, `totp`, `none`, `read_only`) remain unchanged.
 - Modal table editor – planned!
 - Spreadsheet in notes – planned!
 - Multi-user support
+
+### Roadmap: Desktop
+
+- Code signing for Windows (SmartScreen warning until then)
+- macOS notarization (needs a paid Apple Developer account)
+- Auto-updater
+- Optional SMB/SFTP support (currently rely on OS-level mounts)
+- macOS Intel builds depend on GitHub's Intel runners, which retire in fall 2027
 
 ---
 
