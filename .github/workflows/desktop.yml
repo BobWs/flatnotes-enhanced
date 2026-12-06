@@ -216,8 +216,16 @@ jobs:
           path: artifacts
           merge-multiple: true
 
+      # The Linux job uploads two patterns, so its files arrive inside deb/ and
+      # appimage/. Move every file to the top level: the checksums and the
+      # release then list plain file names (the release step skips folders).
       - name: Write checksums
-        run: cd artifacts && sha256sum * > SHA256SUMS.txt
+        run: |
+          cd artifacts
+          find . -mindepth 2 -type f -exec mv -t . {} +
+          find . -mindepth 1 -type d -empty -delete
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
 
       # A draft keeps the unsigned installers private until they are checked.
       - uses: softprops/action-gh-release@v2
