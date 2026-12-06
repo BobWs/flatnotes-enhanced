@@ -2,6 +2,7 @@ import glob
 import os
 import re
 import shutil
+import threading
 import time
 from datetime import datetime
 from typing import List, Literal, Set, Tuple
@@ -78,6 +79,10 @@ class FileSystemNotes(BaseNotes):
             )
         # Notes left out of the index, as title -> why, so the app can say so.
         self._unusable_titles = {}
+        # Requests that arrive together share one index sync (see
+        # _sync_index_with_retry).
+        self._sync_lock = threading.Lock()
+        self._sync_started = 0.0
         self.index = self._load_index()
         self._migrate_metadata()
         self._sync_index_with_retry(optimize=True)
@@ -747,14 +752,23 @@ class FileSystemNotes(BaseNotes):
         max_retries: int = 8,
         retry_delay: float = 0.25,
     ) -> None:
-        for _ in range(max_retries):
-            try:
-                self._sync_index(optimize=optimize, clean=clean)
+        arrived = time.monotonic()
+        with self._sync_lock:
+            # Only one sync can write the index at a time, and the others used
+            # to wait out a lock error and retry. A sync that started after
+            # this request arrived has seen every change made before it did,
+            # so this request can use its result and skip its own.
+            if not (optimize or clean) and self._sync_started > arrived:
                 return
-            except LockError:
-                logger.warning(f"Index locked, retrying in {retry_delay}s")
-                time.sleep(retry_delay)
-        logger.error(f"Failed to sync index after {max_retries} retries")
+            self._sync_started = time.monotonic()
+            for _ in range(max_retries):
+                try:
+                    self._sync_index(optimize=optimize, clean=clean)
+                    return
+                except LockError:
+                    logger.warning(f"Index locked, retrying in {retry_delay}s")
+                    time.sleep(retry_delay)
+            logger.error(f"Failed to sync index after {max_retries} retries")
 
     @classmethod
     def _apply_substring_transform(cls, term: str) -> str:
