@@ -1,6 +1,9 @@
 import os
 import re
+import shutil
 import sys
+import time
+import uuid
 
 from pydantic import BaseModel
 
@@ -29,6 +32,72 @@ def strip_whitespace(value):
     """Return the declared string with leading and trailing whitespace
     removed."""
     return value.strip()
+
+
+REPLACE_ATTEMPTS = 10
+REPLACE_RETRY_SECONDS = 0.05
+
+
+def _replace(source, target):
+    """os.replace, tried again for a moment when it is denied. On Windows the
+    target is briefly off limits while antivirus, search indexing or a sync
+    client has it open."""
+    for attempt in range(REPLACE_ATTEMPTS):
+        try:
+            os.replace(source, target)
+            return
+        except PermissionError:
+            if attempt == REPLACE_ATTEMPTS - 1:
+                raise
+            time.sleep(REPLACE_RETRY_SECONDS)
+
+
+def atomic_write_text(filepath, content, exclusive=False):
+    """Write text to a file so that a crash or a dropped network share can
+    never leave a partial or empty file behind.
+
+    The text is written to a hidden temporary file in the same folder,
+    flushed to disk, then renamed over the target. If anything fails the
+    original file is untouched and the temporary file is removed.
+
+    With `exclusive=True` the target must not exist (FileExistsError, like
+    open(..., "x")). The name is claimed up front so two creators cannot both
+    succeed.
+    """
+    directory, name = os.path.split(filepath)
+    if exclusive:
+        open(filepath, "x").close()
+    temp_path = os.path.join(directory, f".{name}.{uuid.uuid4().hex}.tmp")
+    try:
+        with open(temp_path, "x", encoding="utf-8") as f:
+            f.write(content)
+            f.flush()
+            os.fsync(f.fileno())
+        if not exclusive and os.path.exists(filepath):
+            try:
+                shutil.copymode(filepath, temp_path)
+            except OSError:
+                pass  # Some network filesystems do not support chmod.
+        _replace(temp_path, filepath)
+    except BaseException:
+        if os.path.exists(temp_path):
+            os.remove(temp_path)
+        if exclusive:
+            os.remove(filepath)
+        raise
+
+
+def get_state_path():
+    """Folder for state that belongs to the installation rather than to the
+    notes: the settings database, its backups, brand assets and the search
+    index.
+
+    Defaults to `.flatnotes` inside the notes folder. FLATNOTES_STATE_PATH
+    moves it elsewhere, for example off a network share.
+    """
+    return get_env("FLATNOTES_STATE_PATH") or os.path.join(
+        get_env("FLATNOTES_PATH", mandatory=True), ".flatnotes"
+    )
 
 
 def get_env(
@@ -63,15 +132,19 @@ def get_env(
 def replace_base_href(html_file, path_prefix):
     """Replace the href value for the base element in an HTML file."""
     base_path = path_prefix + "/"
-    logger.info(
-        f"Replacing href value for base element in '{html_file}' "
-        + f"with '{base_path}'."
-    )
     with open(html_file, "r", encoding="utf-8") as f:
         html = f.read()
     pattern = r'(<base\s+href=")[^"]*(")'
     replacement = r"\1" + base_path + r"\2"
     updated_html = re.sub(pattern, replacement, html, flags=re.IGNORECASE)
+    if updated_html == html:
+        # Already correct. Not writing also lets the app run from a folder
+        # that is read-only, such as an installed desktop app.
+        return
+    logger.info(
+        f"Replacing href value for base element in '{html_file}' "
+        + f"with '{base_path}'."
+    )
     with open(html_file, "w", encoding="utf-8") as f:
         f.write(updated_html)
 

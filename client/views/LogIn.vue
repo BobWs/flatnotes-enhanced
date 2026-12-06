@@ -29,6 +29,15 @@
       </a>
     </div>
 
+    <!-- Desktop app — there is no login; the app opens its own session -->
+    <p
+      v-else-if="globalStore.config.authType === authTypes.desktop"
+      class="max-w-80 text-center text-theme-text-muted"
+    >
+      These notes can only be opened from the desktop app. Close this window
+      and start the app again.
+    </p>
+
     <!-- Local login — shown for password / totp auth -->
     <form
       v-else

@@ -13,9 +13,9 @@ from pathlib import Path
 def get_module_version() -> str:
     """Read version from package.json in the app root"""
     try:
-        # Path: /app/server/main.py -> go up twice to /app/package.json
-        package_json_path = Path(__file__).parent.parent / "package.json"
-        with open(package_json_path, 'r', encoding='utf-8') as f:
+        # The app root is the working directory, which is also where
+        # client/dist is found: /app in Docker, the bundle in the desktop app.
+        with open(Path("package.json"), 'r', encoding='utf-8') as f:
             data = json.load(f)
             return data.get("version", "unknown")
     except Exception as e:
@@ -158,6 +158,9 @@ def get_latest_release() -> None:
     """
     from datetime import datetime, timezone
 
+    if global_config.desktop:
+        return  # The desktop app never contacts Docker Hub or GitHub on its own.
+
     now = datetime.now(timezone.utc)
 
     # ── TTL check ─────────────────────────────────────────────────────────────
@@ -214,7 +217,7 @@ from auth.base import BaseAuth
 from auth.models import Login, Token
 from global_config import AuthType, GlobalConfig, GlobalConfigResponseModel
 from helpers import replace_base_href
-from notes.base import BaseNotes
+from notes.base import BaseNotes, NoteModifiedError
 from notes.models import Note, NoteCreate, NoteUpdate, SearchResult
 from user_settings import (
     CalloutDefinition,
@@ -273,8 +276,8 @@ def require_writable():
 write_deps = [*auth_deps, Depends(require_writable)]
 router = APIRouter()
 app = FastAPI(
-    docs_url=global_config.path_prefix + "/docs",
-    openapi_url=global_config.path_prefix + "/openapi.json",
+    docs_url=None if global_config.desktop else global_config.path_prefix + "/docs",
+    openapi_url=None if global_config.desktop else global_config.path_prefix + "/openapi.json",
 )
 replace_base_href("client/dist/index.html", global_config.path_prefix)
 
@@ -298,7 +301,12 @@ def root(title: str = "", token: str = ""):
 
 
 # region Auth
-if global_config.auth_type not in [AuthType.NONE, AuthType.READ_ONLY, AuthType.OIDC]:
+if global_config.auth_type not in [
+    AuthType.NONE,
+    AuthType.READ_ONLY,
+    AuthType.OIDC,
+    AuthType.DESKTOP,
+]:
 
     @router.post("/api/token", response_model=Token)
     def token(data: Login):
@@ -319,6 +327,30 @@ def totp_setup():
 @router.get("/api/auth-check", dependencies=auth_deps)
 def auth_check() -> str:
     return "OK"
+# endregion
+
+# region Desktop
+if global_config.auth_type == AuthType.DESKTOP:
+    from fastapi.responses import RedirectResponse
+
+    @app.middleware("http")
+    async def desktop_guard(request: Request, call_next):
+        rejection = auth.check_request(request)
+        if rejection is not None:
+            return rejection
+        return await call_next(request)
+
+    @router.get("/api/desktop/session", include_in_schema=False)
+    def desktop_session(nonce: str):
+        if not auth.start_session(nonce):
+            raise HTTPException(
+                status_code=403, detail=api_messages.desktop_nonce_invalid
+            )
+        response = RedirectResponse(
+            url=global_config.path_prefix + "/", status_code=303
+        )
+        auth.set_session_cookie(response)
+        return response
 # endregion
 
 # region OIDC
@@ -410,6 +442,8 @@ if global_config.auth_type != AuthType.READ_ONLY:
             raise HTTPException(status_code=400, detail=api_messages.invalid_note_title)
         except FileExistsError:
             raise HTTPException(status_code=409, detail=api_messages.note_exists)
+        except NoteModifiedError:
+            raise HTTPException(status_code=412, detail=api_messages.note_modified)
         except FileNotFoundError:
             raise HTTPException(404, api_messages.note_not_found)
 
@@ -539,6 +573,11 @@ def get_tags(include_archived: bool = False):
     return note_storage.get_tags(include_archived=include_archived)
 
 
+@router.get("/api/unusable-notes", dependencies=auth_deps)
+def get_unusable_notes():
+    return note_storage.get_unusable_notes()
+
+
 @router.get("/api/folders", dependencies=auth_deps)
 def get_folders():
     return note_storage.get_folders()
@@ -563,6 +602,7 @@ def get_config():
         quick_access_limit=global_config.quick_access_limit,
         search_disabled=global_config.search_disabled,
         auth_provider=global_config.auth_provider,
+        desktop=global_config.desktop,
         brand_name=branding.brand_name,
         brand_accent=branding.brand_accent,
         brand_logo_filename=branding.brand_logo_filename,

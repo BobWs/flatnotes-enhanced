@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Permissions for the local start page only. The notes app itself is a remote page and gets no access to the shell.",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

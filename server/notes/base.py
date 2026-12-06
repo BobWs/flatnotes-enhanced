@@ -4,6 +4,10 @@ from typing import Literal
 from .models import Note, NoteCreate, NoteUpdate, SearchResult
 
 
+class NoteModifiedError(Exception):
+    """The note changed since the client loaded it."""
+
+
 class BaseNotes(ABC):
     @abstractmethod
     def create(self, data: NoteCreate) -> Note:
@@ -36,6 +40,11 @@ class BaseNotes(ABC):
         include_trash: bool = False,
     ) -> list[SearchResult]:
         """Search for notes."""
+        pass
+
+    @abstractmethod
+    def get_unusable_notes(self) -> list[dict]:
+        """Get the notes that are left out, each with a title and a reason."""
         pass
 
     @abstractmethod

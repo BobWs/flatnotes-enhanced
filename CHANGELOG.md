@@ -13,6 +13,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.19.0] - 2026-12-05
+
+### Added
+- **Desktop edition** (Windows, macOS on Apple Silicon and Intel, Linux): a standalone app that opens a folder of markdown notes. It bundles the server, listens on the local machine only and stores its own state outside the notes folder. Installers are unsigned; see `docs/desktop/INSTALL.md`
+- A notice at start-up when notes in the folder are left out because their file names are not allowed (for example a `?` in the name), listing the names and the reason. New route `GET /api/unusable-notes`
+
+### Changed
+- Saving a note checks that it was not changed elsewhere in the meantime and offers to reload or overwrite instead of silently replacing the other change
+- Note, metadata and settings files are written atomically, with a short retry when antivirus or a sync client holds the file
+- On Windows, note names that Windows reserves (CON, NUL, COM1 and so on) or folders ending in a space or dot are rejected. Files that cannot be used or read are skipped with a warning instead of stopping the server
+- The search index moved to `.flatnotes/index/`. Old index files left in `.flatnotes/` are unused and can be deleted
+
+### Fixed
+- Rebuilding the search index deleted `.flatnotes/flatnotes.db`, backups and brand assets stored in `.flatnotes/`; the index now lives in its own folder
+
+---
+
 ## [1.18.2] - 2026-10-22
 
 ### Security

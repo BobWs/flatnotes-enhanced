@@ -50,6 +50,23 @@ and returns 412 if the note changed; `GET /api/config` returns
   Installers are unsigned. Run it from the Actions tab ("Desktop", Run
   workflow) or by opening a pull request that touches the desktop files.
   Artifacts are kept for 14 days.
+- Session 4 (Windows): CI installs each platform's package and runs
+  `desktop/scripts/smoke-installed.py` against it: the server starts, refuses
+  requests without a session, keeps its state out of the notes folder, and
+  stops when the app is killed. On Windows, note names that Windows reserves
+  (CON, NUL, COM1 ...) or that end in a space or dot are rejected, and note
+  writes retry briefly when antivirus or a sync client holds the file.
+- Session 5 (macOS without an Apple account): ad-hoc signing, separate
+  Apple Silicon (aarch64) and Intel (x64) installers, the macOS app menu
+  (About, Hide, Quit, Window), SHA256SUMS.txt on releases, and
+  `docs/desktop/INSTALL.md` for users. CI checks the ad-hoc signature of the
+  installed app. GitHub stops providing Intel runners in fall 2027.
+- Session 6 (release preparation): the window remembers its size, position
+  and maximized state (`tauri-plugin-window-state`, saved next to
+  `config.json`); the start page shows "Opening <folder>..." while the saved
+  folder starts instead of the folder button; notes the app leaves out are
+  listed by `GET /api/unusable-notes` and announced once per session in a
+  toast; the LICENSE is installed with the app; version 1.19.0.
 
 ## How the pieces fit
 
@@ -67,22 +84,44 @@ and returns 412 if the note changed; `GET /api/config` returns
 
 ## Next
 
-- Session 4: Windows installer. The shell already starts the server without
-  a console window (`CREATE_NO_WINDOW`) but this is untested on Windows.
-- Session 5: macOS signing and notarization. The macOS app menu (About,
-  Hide, Quit under the app name) is not written yet; add it there.
+- Windows installer is unsigned, so SmartScreen warns on first run. Signing
+  needs a certificate (see Public releases below). Not yet decided.
+- Notarization (macOS) needs a paid Apple Developer account, which the
+  project does not have. Until then the app is signed ad hoc (`-`), as
+  Apple Silicon requires, and users approve it once under System Settings >
+  Privacy & Security (see INSTALL.md). With an account, add: a Developer ID
+  Application certificate and an App Store Connect API key as GitHub secrets,
+  signing of the native files inside the server bundle (PyInstaller
+  `codesign_identity` and an entitlements file with hardened runtime),
+  Tauri's `APPLE_*` variables for the build, and a `spctl`/`stapler` check.
+  Switching from ad hoc to Developer ID does not change the identifier or
+  where user data lives.
 - Public releases: an updater, code-signing for Windows.
 
 ## Releasing
 
 1. Set the same version in `package.json` and `desktop/src-tauri/Cargo.toml`
-   (also `desktop/package.json` to keep them aligned).
+   (also `desktop/package.json`, `pyproject.toml`, and the lock files that
+   record it: `package-lock.json`, `desktop/package-lock.json`, `uv.lock`
+   and `desktop/src-tauri/Cargo.lock`). The app version comes from
+   `Cargo.toml`; `tauri.conf.json` has no version of its own.
 2. Push a tag `desktop-v<version>`. The workflow fails early if the tag and
    the two versions differ, then creates a draft GitHub release with the
    installers once all three builds pass.
 3. Check the installers, then publish the draft by hand.
 
 ## Known issues to schedule
+
+- Windows cannot open notes named CON, PRN, AUX, NUL, COM1-9, LPT1-9 (also
+  with an extension) or inside a folder with such a name or one that ends in
+  a space or dot. Such files can exist in a folder shared with Linux or a
+  NAS. They are left out of the index and a warning in server.log names each
+  one; the user has to rename them. Any other file that cannot be read is
+  skipped the same way. Tell Windows users in the release notes.
+  Names with `< > : " | ? *` are rejected on every system, as in the Docker
+  edition. A note that arrives with such a name (for example created on a
+  Mac with a `?`) is hidden; the app shows a notice with its name and the
+  reason, and it disappears once the file is renamed.
 
 - Every search, tags and folders request runs a full index sync (one
   stat per note). Slow on SMB/NFS with many notes: throttle it.

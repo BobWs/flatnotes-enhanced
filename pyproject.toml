@@ -1,6 +1,6 @@
 [project]
 name = "flatnotes-enhanced"
-version = "1.18.2"
+version = "1.19.0"
 description = "A professional-grade, feature-rich fork of Flatnotes with folders, nested tags, popup previews and more."
 readme = "README.md"
 requires-python = ">=3.13,<3.14"
@@ -26,9 +26,18 @@ dev = [
     "flake8",
     "rope",
     "isort",
+    "pytest",
+]
+# Only needed to build the desktop app: uv sync --group desktop
+desktop = [
+    "pyinstaller",
 ]
 
 [tool.isort]
 profile = "black"
 line_length = 79
 src_paths = ["server"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["server"]

@@ -1,5 +1,6 @@
 from typing import List, Optional
 import re
+import sys
 
 from pydantic import Field, field_validator
 from typing_extensions import Annotated
@@ -9,6 +10,29 @@ from helpers import CustomBaseModel, strip_whitespace
 # Characters that are invalid in note paths.
 # Forward-slash is intentionally excluded so folder paths like "work/todo" work.
 INVALID_NOTE_PATH_CHARS = re.compile(r'[<>:"\\|?*\x00]')
+
+# Names Windows treats as devices, so a note called "con" would be written to
+# the console instead of to a file.
+WINDOWS_RESERVED_NAMES = re.compile(
+    r"(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$", re.IGNORECASE
+)
+
+
+def is_windows() -> bool:
+    return sys.platform == "win32"
+
+
+def is_windows_unsafe_path(value: str) -> bool:
+    """True on Windows for a note path that Windows cannot store or open.
+
+    The note's own name is not checked for a trailing space or dot, because
+    ".md" is added to it. Folder names are, as Windows drops those characters.
+    """
+    segments = value.split("/")
+    return is_windows() and (
+        any(WINDOWS_RESERVED_NAMES.match(segment) for segment in segments)
+        or any(folder.endswith((" ", ".")) for folder in segments[:-1])
+    )
 
 
 def is_valid_note_path(value: str) -> str:
@@ -23,6 +47,11 @@ def is_valid_note_path(value: str) -> str:
         raise ValueError(
             "Note path must be relative and must not contain empty, '.' or "
             "'..' segments"
+        )
+    if is_windows_unsafe_path(value):
+        raise ValueError(
+            "On Windows a name cannot be CON, PRN, AUX, NUL, COM1-9 or "
+            "LPT1-9, and a folder name cannot end in a space or a dot"
         )
     return value
 
@@ -55,6 +84,9 @@ class Note(CustomBaseModel):
 class NoteUpdate(CustomBaseModel):
     new_title: Optional[str] = Field(None)
     new_content: Optional[str] = Field(None)
+    # The note's last_modified as the client last saw it. When set, the update
+    # is rejected with NoteModifiedError if the note has changed since.
+    expected_last_modified: Optional[float] = Field(None)
 
     @field_validator("new_title")
     @classmethod

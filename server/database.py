@@ -32,7 +32,7 @@ from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker, Session, relationship
 from sqlalchemy.sql import func
 
-from helpers import get_env
+from helpers import get_state_path
 from logger import logger
 
 try:
@@ -225,8 +225,7 @@ class DatabaseManager:
     }
 
     def __init__(self) -> None:
-        _notes_path  = os.getenv("FLATNOTES_PATH", "/data")
-        _default_db  = os.path.join(_notes_path, ".flatnotes", "flatnotes.db")
+        _default_db  = os.path.join(get_state_path(), "flatnotes.db")
         self.db_path      = os.getenv("DATABASE_PATH", _default_db)
         self.enabled      = os.getenv("ENABLE_DATABASE", "true").lower() == "true"
         self.engine       = None
@@ -342,8 +341,7 @@ class DatabaseManager:
             if db.query(UserSettings).filter(UserSettings.user_id == user.id).first():
                 return
 
-            storage_path  = get_env("FLATNOTES_PATH", mandatory=True)
-            flatnotes_dir = os.path.join(storage_path, ".flatnotes")
+            flatnotes_dir = get_state_path()
 
             prefs_path       = self._pick_json(flatnotes_dir, "user_prefs.json")
             tag_colors_path  = self._pick_json(flatnotes_dir, "tag_colors.json")
@@ -419,8 +417,7 @@ class DatabaseManager:
             if not user:
                 return
 
-            storage_path  = get_env("FLATNOTES_PATH", mandatory=True)
-            flatnotes_dir = os.path.join(storage_path, ".flatnotes")
+            flatnotes_dir = get_state_path()
             callouts_path = self._pick_json(flatnotes_dir, "callouts.json")
 
             if not os.path.exists(callouts_path):

@@ -18,21 +18,31 @@ from whoosh.query import Every
 from whoosh.searching import Hit
 from whoosh.support.charset import accent_map
 
-from helpers import get_env, is_valid_filename
+from helpers import (
+    atomic_write_text,
+    get_env,
+    get_state_path,
+    is_valid_filename,
+)
 from logger import logger
 
-from ..base import BaseNotes
+from ..base import BaseNotes, NoteModifiedError
 from ..models import (
+    INVALID_NOTE_PATH_CHARS,
     Note,
     NoteCreate,
     NoteUpdate,
     SearchResult,
     is_valid_note_path,
+    is_windows_unsafe_path,
 )
 
 MARKDOWN_EXT = ".md"
 META_EXT = ".meta.json"  # sidecar metadata file (timestamps)
 METADATA_DIR = '.metadata'
+# Clients and filesystems round-trip modification times with sub-millisecond
+# error, so an exact float comparison would report false conflicts.
+MTIME_TOLERANCE_SECONDS = 0.001
 INDEX_SCHEMA_VERSION = "9"  # bumped: nested tag regex now supports /hierarchy
 ARCHIVE_DIR = "_archive"
 TRASH_DIR = "_trash"
@@ -66,6 +76,8 @@ class FileSystemNotes(BaseNotes):
             raise NotADirectoryError(
                 f"'{self.storage_path}' is not a valid directory."
             )
+        # Notes left out of the index, as title -> why, so the app can say so.
+        self._unusable_titles = {}
         self.index = self._load_index()
         self._migrate_metadata()
         self._sync_index_with_retry(optimize=True)
@@ -111,6 +123,8 @@ class FileSystemNotes(BaseNotes):
         """Update a specific note."""
         self._validate_note_path(title)
         filepath = self._path_from_title(title)
+        if data.expected_last_modified is not None:
+            self._ensure_unmodified(filepath, data.expected_last_modified)
         # Read existing meta before any rename so we preserve 'created'
         meta = self._read_meta(title)
         if data.new_title is not None:
@@ -554,7 +568,10 @@ class FileSystemNotes(BaseNotes):
 
     @property
     def _index_path(self):
-        return os.path.join(self.storage_path, ".flatnotes")
+        # The index lives in its own subfolder because _load_index clears the
+        # whole folder when the schema version changes. It must never share a
+        # folder with the settings database, backups or brand assets.
+        return os.path.join(get_state_path(), "index")
 
     def _path_from_title(self, title: str) -> str:
         path = os.path.join(self.storage_path, title + MARKDOWN_EXT)
@@ -590,7 +607,7 @@ class FileSystemNotes(BaseNotes):
                 logger.info("Deleting outdated index")
                 self._clear_dir(self._index_path)
             else:
-                os.mkdir(self._index_path)
+                os.makedirs(self._index_path)
             logger.info("Creating new index")
             return whoosh.index.create_in(
                 self._index_path, IndexSchema, indexname=INDEX_SCHEMA_VERSION
@@ -630,6 +647,7 @@ class FileSystemNotes(BaseNotes):
     def _list_all_note_filenames(self) -> List[str]:
         """Return list of all .md filenames relative to storage_path (includes subdirs)."""
         results = []
+        present = set()
         for dirpath, dirnames, filenames in os.walk(self.storage_path):
             # Skip hidden directories (like .flatnotes, .metadata)
             dirnames[:] = [d for d in dirnames if not d.startswith(".")]
@@ -639,8 +657,59 @@ class FileSystemNotes(BaseNotes):
                     rel = os.path.relpath(full, self.storage_path)
                     # Normalize to forward slashes
                     rel = rel.replace(os.sep, "/")
+                    present.add(self._strip_ext(rel))
+                    if self._is_unusable_here(self._strip_ext(rel)):
+                        continue
                     results.append(rel)
+        # Forget notes that were renamed or deleted since they were reported.
+        for title in list(self._unusable_titles):
+            if title not in present:
+                del self._unusable_titles[title]
         return results
+
+    def get_unusable_notes(self) -> List[dict]:
+        """Notes in the folder that the app leaves out, and why, so they do
+        not seem to have vanished."""
+        return [
+            {"title": title, "reason": reason}
+            for title, reason in sorted(self._unusable_titles.items())
+        ]
+
+    def _index_file(self, writer, filename: str) -> bool:
+        """Add or update one note in the index. A file that cannot be read is
+        reported once and left out, so one bad file never stops the app."""
+        try:
+            self._add_note_to_index(writer, self._get_by_filename(filename))
+        except (OSError, ValueError) as error:
+            title = self._strip_ext(filename)
+            if title not in self._unusable_titles:
+                if INVALID_NOTE_PATH_CHARS.search(title):
+                    reason = 'The name contains one of <>:"\\|?*'
+                elif isinstance(error, UnicodeDecodeError):
+                    reason = "The file is not valid UTF-8 text."
+                elif isinstance(error, OSError):
+                    reason = "The file cannot be read."
+                else:
+                    reason = "The file cannot be used."
+                self._unusable_titles[title] = reason
+                logger.warning(f"Ignoring '{filename}': {error}")
+            return False
+        return True
+
+    def _is_unusable_here(self, title: str) -> bool:
+        """True for a note this system cannot open, which is then left out of
+        the index. Opening such a file on Windows (a note called "con", say)
+        reaches a device and not the file. Each one is reported once, because
+        every search looks at the whole folder again."""
+        if not is_windows_unsafe_path(title):
+            return False
+        if title not in self._unusable_titles:
+            self._unusable_titles[title] = "Windows cannot open this name."
+            logger.warning(
+                f"Ignoring '{title}': Windows cannot open notes with this "
+                "name. Rename the file to use it."
+            )
+        return True
 
     def _sync_index(self, optimize: bool = False, clean: bool = False) -> None:
         indexed = set()
@@ -661,17 +730,12 @@ class FileSystemNotes(BaseNotes):
                     != idx_note["last_modified"]
                 ):
                     logger.info(f"'{idx_filename}' updated")
-                    self._add_note_to_index(
-                        writer, self._get_by_filename(idx_filename)
-                    )
+                    self._index_file(writer, idx_filename)
                     indexed.add(idx_filename)
                 else:
                     indexed.add(idx_filename)
         for filename in self._list_all_note_filenames():
-            if filename not in indexed:
-                self._add_note_to_index(
-                    writer, self._get_by_filename(filename)
-                )
+            if filename not in indexed and self._index_file(writer, filename):
                 logger.info(f"'{filename}' added to index")
         writer.commit(optimize=optimize)
         logger.info("Index synchronized")
@@ -896,8 +960,7 @@ class FileSystemNotes(BaseNotes):
         import json as _json
         path = self._meta_path(title)
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w", encoding="utf-8") as f:
-            _json.dump(meta, f, indent=2)
+        atomic_write_text(path, _json.dumps(meta, indent=2))
 
     def _delete_meta(self, title: str) -> None:
         """Delete the sidecar metadata file if it exists."""
@@ -908,8 +971,15 @@ class FileSystemNotes(BaseNotes):
     @staticmethod
     def _write_file(filepath: str, content: str, overwrite: bool = False):
         logger.debug(f"Writing to '{filepath}'")
-        with open(filepath, "w" if overwrite else "x", encoding="utf-8") as f:
-            f.write(content or "")
+        atomic_write_text(filepath, content or "", exclusive=not overwrite)
+
+    @staticmethod
+    def _ensure_unmodified(filepath: str, expected_last_modified: float):
+        """Raise NoteModifiedError if the file's modification time differs
+        from the one the client last saw."""
+        current = os.path.getmtime(filepath)
+        if abs(current - expected_last_modified) > MTIME_TOLERANCE_SECONDS:
+            raise NoteModifiedError(filepath)
 
     # ---------- Migration ----------
     def _migrate_metadata(self):
@@ -926,6 +996,8 @@ class FileSystemNotes(BaseNotes):
                 full_md = os.path.join(dirpath, fname)
                 rel_md = os.path.relpath(full_md, self.storage_path)
                 title = self._strip_ext(rel_md.replace(os.sep, '/'))
+                if self._is_unusable_here(title):
+                    continue
                 old_meta = os.path.join(dirpath, self._strip_ext(fname) + META_EXT)
                 if not os.path.exists(old_meta):
                     continue
