@@ -266,6 +266,23 @@ def test_notes_the_app_leaves_out_are_listed(make_server, tmp_path):
         assert anonymous.get("/api/unusable-notes").status_code == 401
 
 
+def test_root_notes_are_listed_without_folders_or_system_folders(make_server, tmp_path):
+    notes = tmp_path / "notes"
+    (notes / "work").mkdir(parents=True)
+    (notes / "_trash").mkdir()
+    (notes / "top.md").write_text("# top", encoding="utf-8")
+    (notes / "work" / "inside.md").write_text("# inside", encoding="utf-8")
+    (notes / "_trash" / "gone.md").write_text("# gone", encoding="utf-8")
+    server = make_server(notes)
+    client = server.signed_in_client()
+    try:
+        assert client.get("/api/root-notes").json() == ["top"]
+    finally:
+        client.close()
+    with server.client() as anonymous:
+        assert anonymous.get("/api/root-notes").status_code == 401
+
+
 def test_state_lives_outside_the_notes_folder(server, api):
     api.post("/api/notes", json={"title": "n", "content": "x"})
     state = server.data_dir / "folders"

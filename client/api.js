@@ -374,6 +374,16 @@ export async function getFolderNotes(folder) {
   }
 }
 
+// ── Get notes that are not in any folder ─────────────────────────────────────
+export async function getRootNotes() {
+  try {
+    const response = await api.get("api/root-notes");
+    return response.data;
+  } catch (response) {
+    return Promise.reject(response);
+  }
+}
+
 // ── Header colors API ────────────────────────────────────────────────────────
 export async function getHeaderColors() {
   try {

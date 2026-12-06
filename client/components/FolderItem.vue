@@ -25,11 +25,14 @@
 
         <!-- Folder icon and name -->
         <button
-          @click.stop="emit('navigate', node.path)"
+          @click.stop="node.isRoot ? toggleExpand() : emit('navigate', node.path)"
           class="flex items-center gap-1.5 min-w-0 flex-1"
-          :title="node.path"
+          :title="node.isRoot ? 'Notes that are not in a folder' : node.path"
         >
-          <svg v-if="isExpanded" viewBox="0 0 24 24" class="w-4 h-4 fill-current shrink-0 opacity-70">
+          <svg v-if="node.isRoot" viewBox="0 0 24 24" class="w-4 h-4 fill-current shrink-0 opacity-60">
+            <path d="M13,9H18.5L13,3.5V9M6,2H14L20,8V20A2,2 0 0,1 18,22H6C4.89,22 4,21.1 4,20V4C4,2.89 4.89,2 6,2M15,18V16H6V18H15M18,14V12H6V14H18Z"/>
+          </svg>
+          <svg v-else-if="isExpanded" viewBox="0 0 24 24" class="w-4 h-4 fill-current shrink-0 opacity-70">
             <path d="M19,20H4C2.89,20 2,19.1 2,18V6C2,4.89 2.89,4 4,4H10L12,6H19A2,2 0 0,1 21,8H21L19,20M19,8H4V18H19V8Z"/>
           </svg>
           <svg v-else viewBox="0 0 24 24" class="w-4 h-4 fill-current shrink-0 opacity-60">
@@ -159,7 +162,7 @@ const props = defineProps({
 
 const emit = defineEmits(["navigate", "openNote", "updateSelection", "dropNote"]);
 
-const localExpanded = ref(false);
+const localExpanded = ref(props.node.startExpanded === true);
 const notes         = ref([]);
 const notesLoading  = ref(false);
 const notesFetched  = ref(false);
@@ -200,8 +203,14 @@ watch(() => props.forceExpand, (val) => {
   if (val === false) localExpanded.value = false;
 });
 
+// The notes outside any folder come with the node, so they stay current when
+// the sidebar reloads.
+watch(() => props.node.notes, (list) => {
+  if (props.node.isRoot) notes.value = list;
+}, { immediate: true });
+
 async function fetchNotes() {
-  if (notesFetched.value || notesLoading.value) return;
+  if (props.node.isRoot || notesFetched.value || notesLoading.value) return;
   notesLoading.value = true;
   try {
     const data = await getFolderNotes(props.node.path);
@@ -251,7 +260,7 @@ function handleDrop(event) {
   const noteTitle = event.dataTransfer.getData("text/plain");
   if (!noteTitle) return;
   const targetFolder = event.currentTarget.getAttribute("data-folder-path");
-  if (targetFolder && noteTitle) {
+  if (noteTitle) {
     emit("dropNote", { noteTitle, targetFolder });
   }
   event.preventDefault();
