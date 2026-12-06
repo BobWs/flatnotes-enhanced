@@ -67,6 +67,11 @@ and returns 412 if the note changed; `GET /api/config` returns
   folder starts instead of the folder button; notes the app leaves out are
   listed by `GET /api/unusable-notes` and announced once per session in a
   toast; the LICENSE is installed with the app; version 1.19.0.
+- Version 1.20.0: the folder sidebar lists notes outside folders (a flat notes
+  folder is no longer an empty sidebar) and the "All Notes" count is right;
+  requests that arrive together share one index sync (`_sync_index_with_retry`
+  skips when a sync started after the request arrived), which removed the
+  lock-retry waits behind the slow first page load.
 
 ## How the pieces fit
 

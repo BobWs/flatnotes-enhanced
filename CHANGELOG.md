@@ -13,6 +13,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.20.0] - 2026-12-06
+
+### Added
+- The folder sidebar lists notes that are not in any folder ("Unfiled notes", or "Notes" when there are no folders at all, opened by default). A note can be dragged onto it to move it out of its folder. New route `GET /api/root-notes`. `_trash`, `_archive` and `_templates` stay hidden
+
+### Fixed
+- The "All Notes" count in the sidebar left out notes outside folders and notes in folders that also have subfolders
+- Dropping a note onto the folder it is already in no longer reports a conflict
+- Parallel requests, such as those a page load makes, waited for each other's index lock and retry. They now share one index refresh and always see changes made before they arrived
+
+---
+
 ## [1.19.0] - 2026-12-05
 
 ### Added
