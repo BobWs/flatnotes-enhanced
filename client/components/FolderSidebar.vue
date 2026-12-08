@@ -98,8 +98,8 @@
       <div v-if="loading" class="text-xs text-theme-text-very-muted px-2 py-4 text-center">
         Loading folders...
       </div>
-      <div v-else-if="folderTree.length === 0" class="text-xs text-theme-text-very-muted px-2 py-4 text-center">
-        No folders found
+      <div v-else-if="folderTree.length === 0 && rootNotes.length === 0" class="text-xs text-theme-text-very-muted px-2 py-4 text-center">
+        No notes yet
       </div>
       <template v-else>
         <!-- All Notes shortcut -->
@@ -128,6 +128,21 @@
           v-for="node in folderTree"
           :key="node.path"
           :node="node"
+          :activeFolder="activeFolder"
+          :activeNote="activeNote"
+          :forceExpand="expandAll"
+          :showCheckboxes="selectionMode"
+          :selectedNotes="selectedNotes"
+          @navigate="navigate"
+          @openNote="openNote"
+          @updateSelection="updateSelection"
+          @dropNote="handleDropNote"
+        />
+
+        <!-- Notes that are not in any folder -->
+        <FolderItem
+          v-if="rootNotes.length > 0"
+          :node="rootNode"
           :activeFolder="activeFolder"
           :activeNote="activeNote"
           :forceExpand="expandAll"
@@ -447,7 +462,7 @@ import { ref, computed, watch, onMounted, nextTick } from "vue";
 import { useRouter } from "vue-router";
 import { useToast } from "primevue/usetoast";
 
-import { getFolders, getFolderNotes, updateNote, getNote, createNote, deleteNote } from "../api.js";
+import { getFolders, getRootNotes, getFolderNotes, updateNote, getNote, createNote, deleteNote } from "../api.js";
 import FolderItem from "./FolderItem.vue";
 import { getToastOptions } from "../helpers.js";
 import { useGlobalStore } from "../globalStore.js";
@@ -462,6 +477,7 @@ const router = useRouter();
 const toast = useToast();
 
 const folderCounts = ref({});
+const rootNotes    = ref([]); // notes that are not in any folder
 const loading      = ref(false);
 const activeFolder = ref(null);
 const activeNote   = ref(null);
@@ -542,14 +558,12 @@ const newFolderInputEl   = ref(null);
 // ── Folder search state ────────────────────────────────────────────────────
 const folderSearchQuery = ref("");
 
+// A top-level folder's count already includes everything below it, so adding
+// the top-level folders and the notes outside any folder counts each note once.
 const totalCount = computed(() => {
-  let total = 0;
-  const paths = Object.keys(folderCounts.value);
-  for (const p of paths) {
-    const hasChildren = paths.some((q) => q !== p && q.startsWith(p + "/"));
-    if (!hasChildren) {
-      total += folderCounts.value[p] || 0;
-    }
+  let total = rootNotes.value.length;
+  for (const [path, count] of Object.entries(folderCounts.value)) {
+    if (!path.includes("/")) total += count || 0;
   }
   return total;
 });
@@ -600,10 +614,23 @@ const folderTree = computed(() => {
   return root;
 });
 
+// Shown after the folders. It opens by itself when there are no folders, so a
+// flat notes folder lists its notes instead of looking empty.
+const rootNode = computed(() => ({
+  name:          folderTree.value.length === 0 ? "Notes" : "Unfiled notes",
+  path:          "",
+  count:         rootNotes.value.length,
+  children:      [],
+  isRoot:        true,
+  notes:         rootNotes.value,
+  startExpanded: folderTree.value.length === 0,
+}));
+
 async function loadFolders() {
   loading.value = true;
   try {
-    const data = await getFolders();
+    const [data, root] = await Promise.all([getFolders(), getRootNotes()]);
+    rootNotes.value = Array.isArray(root) ? root : [];
     if (data && typeof data === "object" && !Array.isArray(data)) {
       folderCounts.value = { ...data };
     } else if (Array.isArray(data)) {
@@ -615,6 +642,7 @@ async function loadFolders() {
     }
   } catch {
     folderCounts.value = {};
+    rootNotes.value = [];
   } finally {
     loading.value = false;
   }
@@ -886,6 +914,7 @@ async function handleDropNote({ noteTitle, targetFolder }) {
   const parts = noteTitle.split("/");
   const basename = parts.pop();
   const newTitle = targetFolder ? `${targetFolder}/${basename}` : basename;
+  if (newTitle === noteTitle) return; // dropped where it already is
 
   try {
     // Use undefined for newContent to omit it from the JSON body

@@ -54,7 +54,13 @@ Flatnotes-Enhanced elevates the original Flatnotes into a powerful, customizable
 
 ---
 
-## 🆕 What's New in v1.19.0
+## 🆕 What's New in v1.20.0
+
+- **Notes outside folders in the sidebar** – The folder sidebar now lists notes that are not in any folder, after the folders. If your notes folder has no subfolders (for example after moving from the original Flatnotes), they are listed right away instead of an empty sidebar. System folders (`_trash`, `_archive`, `_templates`) stay hidden. You can drag a note onto this section to take it out of a folder.
+- **Correct "All Notes" count** – The count now includes notes outside folders and notes in folders that also have subfolders, which were left out before.
+- **Faster page loads** – Requests that arrive together now share one index refresh instead of waiting for each other (six parallel requests dropped from 1.6 s to 0.5 s with 500 notes). This helps the desktop and Docker editions.
+
+### v1.19.0
 
 - **Desktop edition (pre-release)** – Flatnotes-Enhanced now runs as a standalone app on **Windows, macOS (Apple Silicon and Intel) and Linux**, with no Docker or server required. Pick any notes folder, including a mapped drive or NAS share. Notes stay plain Markdown files; the app works offline and sends nothing anywhere.
   - Download the installers from the [releases page](https://github.com/BobWs/flatnotes-enhanced/releases) — installers are unsigned, so your OS will ask for approval once. See [docs/desktop/INSTALL.md](docs/desktop/INSTALL.md).
@@ -499,11 +505,11 @@ Flatnotes-Enhanced is also available as a **standalone desktop app** for Windows
 
 | System | File |
 |--------|------|
-| Windows 10 and 11 | `Flatnotes_1.19.0_x64-setup.exe` |
-| macOS, Apple Silicon | `Flatnotes_1.19.0_aarch64.dmg` |
-| macOS, Intel | `Flatnotes_1.19.0_x64.dmg` |
-| Linux (Debian/Ubuntu) | `Flatnotes_1.19.0_amd64.deb` |
-| Linux (any distribution) | `Flatnotes_1.19.0_amd64.AppImage` |
+| Windows 10 and 11 | `Flatnotes_1.20.0_x64-setup.exe` |
+| macOS, Apple Silicon | `Flatnotes_1.20.0_aarch64.dmg` |
+| macOS, Intel | `Flatnotes_1.20.0_x64.dmg` |
+| Linux (Debian/Ubuntu) | `Flatnotes_1.20.0_amd64.deb` |
+| Linux (any distribution) | `Flatnotes_1.20.0_amd64.AppImage` |
 
 **First run:** the installers are not code-signed, so your OS asks for approval once:
 - **Windows:** SmartScreen → More info → Run anyway. No admin rights needed.
@@ -526,6 +532,7 @@ Flatnotes-Enhanced is also available as a **standalone desktop app** for Windows
 ## Tags
 
 - `latest` – newest version (multi-arch: `linux/amd64` + `linux/arm64`)
+- `v1.20.0` – Root notes in the folder sidebar, correct "All Notes" count, faster page loads
 - `v1.19.0` – Desktop edition (pre-release) + index isolation fix for Docker
 - `v1.18.2` – Security Release – four privately reported issues fixed; upgrading strongly recommended
 - `v1.18.1` – Bug Fix – Code blocks with angle brackets no longer truncate notes
