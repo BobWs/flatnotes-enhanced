@@ -13,6 +13,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.21.0] - 2026-12-09
+
+### Added
+- The sidebar remembers which folders and tags are expanded (one `localStorage` entry, `fn_sidebar_expanded`). It survives page refreshes, the reload after moving a note, and desktop app restarts. Entries for folders and tags that no longer exist are removed
+- Settings → Maintenance shows a "Templates" row
+- Desktop: the Preview and Download buttons of an attachment open the file in the system's default app. Links to web pages and email addresses open in the default browser
+
+### Fixed
+- The Settings note count (700) did not match the sidebar's "All Notes" count (694) because templates were counted as notes. Templates are now hidden from "All Notes" and search like archived and trashed notes, and "Notes" in Settings excludes them
+- The folder sidebar no longer shows "Loading folders..." and collapses when it reloads
+- Desktop: a plain link to a web page replaced the notes app in the window; it now opens in the browser
+
+---
+
 ## [1.20.0] - 2026-12-06
 
 ### Added

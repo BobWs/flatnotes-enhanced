@@ -72,6 +72,13 @@ and returns 412 if the note changed; `GET /api/config` returns
   requests that arrive together share one index sync (`_sync_index_with_retry`
   skips when a sync started after the request arrived), which removed the
   lock-retry waits behind the slow first page load.
+- Version 1.21.0: templates are hidden from "All Notes" and search and have
+  their own row in Settings; the sidebar remembers expanded folders and tags
+  (`client/sidebarState.js`); the shell creates the main window in code so it
+  can handle new-window requests, downloads and navigation (`src/links.rs`):
+  attachments open from the notes folder in the default app, web and mail
+  links in the browser. The opener plugin's click script is off because it
+  swallowed clicks on links that open a new window.
 
 ## How the pieces fit
 
