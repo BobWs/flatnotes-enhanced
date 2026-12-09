@@ -120,6 +120,7 @@
 import { ref, computed, onMounted, watch, nextTick } from "vue";
 import { getTags } from "../api.js";
 import TagSidebarItem from "./TagSidebarItem.vue";
+import { keepOnly } from "../sidebarState.js";
 
 const props = defineProps({
   isOpen: Boolean,
@@ -253,6 +254,11 @@ function loadTags() {
       } else {
         tagCounts.value = {};
       }
+      // A tag a/b/c also shows as the groups a and a/b
+      keepOnly("tags", Object.keys(tagCounts.value).flatMap((tag) => {
+        const parts = tag.split("/");
+        return parts.map((_, i) => parts.slice(0, i + 1).join("/"));
+      }));
       loading.value = false;
     })
     .catch((err) => {

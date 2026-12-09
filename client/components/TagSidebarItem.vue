@@ -62,6 +62,7 @@
 <script setup>
 import { ref, computed, watch, watchEffect } from "vue";
 import { tagColor, tagColorLight } from "../tagColor.js";
+import { getOpen, setOpen } from "../sidebarState.js";
 
 const props = defineProps({
   group: Object,
@@ -71,7 +72,8 @@ const props = defineProps({
 });
 
 const emit = defineEmits(["toggle"]);
-const localExpanded = ref(false);
+const localExpanded = ref(getOpen("tags", props.group.fullPath) ?? false);
+watch(localExpanded, (open) => setOpen("tags", props.group.fullPath, open));
 
 // The effective expanded state: forceExpand overrides local state when set
 const isExpanded = computed(() => {
