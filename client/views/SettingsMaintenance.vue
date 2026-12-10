@@ -155,6 +155,13 @@
             </div>
             <div class="flex items-center justify-between">
               <dt class="text-xs text-theme-text-muted flex items-center gap-1.5">
+                <svg viewBox="0 0 24 24" class="w-4 h-4 fill-current shrink-0"><path d="M14,17H7V15H14M17,13H7V11H17M17,9H7V7H17M19,3H5C3.89,3 3,3.89 3,5V19A2,2 0 0,0 5,21H19A2,2 0 0,0 21,19V5C21,3.89 20.1,3 19,3Z"/></svg>
+                Templates
+              </dt>
+              <dd class="text-sm font-semibold text-theme-text">{{ status.template_count.toLocaleString() }}</dd>
+            </div>
+            <div class="flex items-center justify-between">
+              <dt class="text-xs text-theme-text-muted flex items-center gap-1.5">
                 <svg viewBox="0 0 24 24" class="w-4 h-4 fill-current shrink-0"><path d="M3,3H21V7H3V3M4,8H20V21H4V8M9,11V13H15V11H9Z"/></svg>
                 Archive
               </dt>

@@ -38,6 +38,7 @@ class BaseNotes(ABC):
         limit: int = None,
         include_archived: bool = False,
         include_trash: bool = False,
+        include_templates: bool = False,
     ) -> list[SearchResult]:
         """Search for notes."""
         pass

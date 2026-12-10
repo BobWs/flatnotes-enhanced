@@ -1,7 +1,7 @@
 name: Desktop
 
 # Builds, tests and packages the desktop app on Linux, Windows and macOS.
-# Push a tag like desktop-v1.20.0 to also create a draft GitHub release.
+# Push a tag like desktop-v1.21.0 to also create a draft GitHub release.
 on:
   workflow_dispatch:
     inputs:
@@ -38,6 +38,11 @@ defaults:
 jobs:
   build:
     name: ${{ matrix.name }}
+    # Temporary: GitHub's macOS arm64 runners are often unavailable, which
+    # kept pull requests from merging. That build runs on tags and manual
+    # starts only, and the release job still needs it. Remove this line when
+    # GitHub's capacity is back to normal.
+    if: ${{ !(github.event_name == 'pull_request' && matrix.name == 'macos-arm64') }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false

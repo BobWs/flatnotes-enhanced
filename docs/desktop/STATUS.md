@@ -72,6 +72,13 @@ and returns 412 if the note changed; `GET /api/config` returns
   requests that arrive together share one index sync (`_sync_index_with_retry`
   skips when a sync started after the request arrived), which removed the
   lock-retry waits behind the slow first page load.
+- Version 1.21.0: templates are hidden from "All Notes" and search and have
+  their own row in Settings; the sidebar remembers expanded folders and tags
+  (`client/sidebarState.js`); the shell creates the main window in code so it
+  can handle new-window requests, downloads and navigation (`src/links.rs`):
+  attachments open from the notes folder in the default app, web and mail
+  links in the browser. The opener plugin's click script is off because it
+  swallowed clicks on links that open a new window.
 
 ## How the pieces fit
 
@@ -112,8 +119,23 @@ and returns 412 if the note changed; `GET /api/config` returns
    `Cargo.toml`; `tauri.conf.json` has no version of its own.
 2. Push a tag `desktop-v<version>`. The workflow fails early if the tag and
    the two versions differ, then creates a draft GitHub release with the
-   installers once all three builds pass.
+   installers once all four builds pass.
 3. Check the installers, then publish the draft by hand.
+
+### Temporary: macOS arm64 is skipped on pull requests
+
+GitHub's macOS arm64 runners are often unavailable ("The job was not acquired
+by Runner of type hosted"), which kept pull requests from merging although
+nothing was wrong with the code. So `build` in `.github/workflows/desktop.yml`
+has an `if:` that skips the `macos-arm64` leg on pull requests.
+
+- Pull requests run linux, windows and macos-intel. Tags and manual starts run
+  all four.
+- The gate is unchanged where it matters: `release` needs `build`, so on a tag
+  the draft release is only created when macOS arm64 succeeded. If its runner
+  is unavailable, re-run the failed job until it is acquired.
+- This is a workaround for the current capacity shortage, not a permanent
+  change. Revisit it when GitHub's capacity is stable and delete the `if:`.
 
 ## Known issues to schedule
 

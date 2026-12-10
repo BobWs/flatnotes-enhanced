@@ -1038,8 +1038,9 @@ dependencies = [
 
 [[package]]
 name = "flatnotes-desktop"
-version = "1.20.0"
+version = "1.21.0"
 dependencies = [
+ "percent-encoding",
  "serde",
  "serde_json",
  "tauri",

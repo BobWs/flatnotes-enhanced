@@ -95,7 +95,8 @@
 
     <!-- Folder list -->
     <div class="flex-1 overflow-y-auto px-2 py-2">
-      <div v-if="loading" class="text-xs text-theme-text-very-muted px-2 py-4 text-center">
+      <!-- While reloading, the tree stays on screen instead of collapsing -->
+      <div v-if="loading && folderTree.length === 0 && rootNotes.length === 0" class="text-xs text-theme-text-very-muted px-2 py-4 text-center">
         Loading folders...
       </div>
       <div v-else-if="folderTree.length === 0 && rootNotes.length === 0" class="text-xs text-theme-text-very-muted px-2 py-4 text-center">
@@ -126,7 +127,7 @@
         <!-- Folder tree -->
         <FolderItem
           v-for="node in folderTree"
-          :key="node.path"
+          :key="`${treeKey}:${node.path}`"
           :node="node"
           :activeFolder="activeFolder"
           :activeNote="activeNote"
@@ -142,6 +143,7 @@
         <!-- Notes that are not in any folder -->
         <FolderItem
           v-if="rootNotes.length > 0"
+          :key="`${treeKey}:`"
           :node="rootNode"
           :activeFolder="activeFolder"
           :activeNote="activeNote"
@@ -464,6 +466,7 @@ import { useToast } from "primevue/usetoast";
 
 import { getFolders, getRootNotes, getFolderNotes, updateNote, getNote, createNote, deleteNote } from "../api.js";
 import FolderItem from "./FolderItem.vue";
+import { keepOnly } from "../sidebarState.js";
 import { getToastOptions } from "../helpers.js";
 import { useGlobalStore } from "../globalStore.js";
 import { searchSortOptions } from "../constants.js";
@@ -478,6 +481,8 @@ const toast = useToast();
 
 const folderCounts = ref({});
 const rootNotes    = ref([]); // notes that are not in any folder
+// Changes after every reload so the folders show their current notes again
+const treeKey      = ref(0);
 const loading      = ref(false);
 const activeFolder = ref(null);
 const activeNote   = ref(null);
@@ -640,10 +645,12 @@ async function loadFolders() {
     } else {
       folderCounts.value = {};
     }
+    keepOnly("folders", ["", ...Object.keys(folderCounts.value)]);
   } catch {
     folderCounts.value = {};
     rootNotes.value = [];
   } finally {
+    treeKey.value++;
     loading.value = false;
   }
 }

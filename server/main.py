@@ -976,12 +976,16 @@ def maintenance_status():
             limit=None,
             include_archived=True,
             include_trash=True,
+            include_templates=True,
         )
-        note_count     = sum(1 for r in all_results if not r.title.startswith("_trash/") and not r.title.startswith("_archive/"))
+        # Every note is in exactly one of these, so they add up to the total.
+        system_folders = ("_trash/", "_archive/", "_templates/")
+        note_count     = sum(1 for r in all_results if not r.title.startswith(system_folders))
         trash_count    = sum(1 for r in all_results if r.title.startswith("_trash/"))
         archive_count  = sum(1 for r in all_results if r.title.startswith("_archive/"))
+        template_count = sum(1 for r in all_results if r.title.startswith("_templates/"))
     except Exception:
-        note_count = trash_count = archive_count = 0
+        note_count = trash_count = archive_count = template_count = 0
 
     # ── Attachment count ──────────────────────────────────────────────────────
     try:
@@ -1007,6 +1011,7 @@ def maintenance_status():
         "note_count":            note_count,
         "trash_count":           trash_count,
         "archive_count":         archive_count,
+        "template_count":        template_count,
         "attachment_count":      attachment_count,
         "trash_auto_delete_days": trash_days,
         "last_trash_cleanup":    last_cleanup,

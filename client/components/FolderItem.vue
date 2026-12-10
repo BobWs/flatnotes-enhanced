@@ -149,6 +149,7 @@
 <script setup>
 import { ref, computed, watch, onMounted } from "vue";
 import { getFolderNotes } from "../api.js";
+import { getOpen, setOpen } from "../sidebarState.js";
 import NotePreview from "./NotePreview.vue";
 
 const props = defineProps({
@@ -162,7 +163,8 @@ const props = defineProps({
 
 const emit = defineEmits(["navigate", "openNote", "updateSelection", "dropNote"]);
 
-const localExpanded = ref(props.node.startExpanded === true);
+const localExpanded = ref(getOpen("folders", props.node.path) ?? props.node.startExpanded === true);
+watch(localExpanded, (open) => setOpen("folders", props.node.path, open));
 const notes         = ref([]);
 const notesLoading  = ref(false);
 const notesFetched  = ref(false);

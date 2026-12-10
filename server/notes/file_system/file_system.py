@@ -420,6 +420,7 @@ class FileSystemNotes(BaseNotes):
         limit: int = None,
         include_archived: bool = False,
         include_trash: bool = False,
+        include_templates: bool = False,
         substring_mode: bool = False,
     ) -> Tuple[SearchResult, ...]:
         """Search the index for the given term."""
@@ -435,13 +436,16 @@ class FileSystemNotes(BaseNotes):
                 parser.add_plugin(DateParserPlugin())
                 query = parser.parse(term)
 
-            # Filter out archived and trashed notes unless explicitly requested
-            from whoosh.query import Term, AndNot, Or
+            # Filter out archived, trashed and template notes unless explicitly requested
+            from whoosh.query import Term, AndNot, Or, Prefix
             hide_terms = []
             if not include_archived:
                 hide_terms.append(Term("archived", "1"))
             if not include_trash:
                 hide_terms.append(Term("in_trash", "1"))
+            if not include_templates:
+                hide_terms.append(Term("folder", "_templates"))
+                hide_terms.append(Prefix("folder", "_templates/"))
             if hide_terms:
                 hide_q = Or(hide_terms) if len(hide_terms) > 1 else hide_terms[0]
                 query = AndNot(query, hide_q)

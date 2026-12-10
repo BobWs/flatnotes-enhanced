@@ -10,6 +10,7 @@
     "windows": [
       {
         "label": "main",
+        "create": false,
         "title": "Flatnotes",
         "url": "index.html",
         "width": 1200,
