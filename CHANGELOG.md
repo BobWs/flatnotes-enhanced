@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [1.21.0] - 2026-12-09
+## [1.21.0] - 2026-12-10
 
 ### Added
 - The sidebar remembers which folders and tags are expanded (one `localStorage` entry, `fn_sidebar_expanded`). It survives page refreshes, the reload after moving a note, and desktop app restarts. Entries for folders and tags that no longer exist are removed
