@@ -126,8 +126,10 @@ and returns 412 if the note changed; `GET /api/config` returns
 
 GitHub's macOS arm64 runners are often unavailable ("The job was not acquired
 by Runner of type hosted"), which kept pull requests from merging although
-nothing was wrong with the code. So `build` in `.github/workflows/desktop.yml`
-has an `if:` that skips the `macos-arm64` leg on pull requests.
+nothing was wrong with the code. So the `plan` job in
+`.github/workflows/desktop.yml` builds the matrix for `build` and leaves the
+`macos-arm64` entry out on pull requests. (A job-level `if:` cannot do this:
+it cannot read the matrix, and GitHub then rejects the whole file.)
 
 - Pull requests run linux, windows and macos-intel. Tags and manual starts run
   all four.
@@ -135,7 +137,8 @@ has an `if:` that skips the `macos-arm64` leg on pull requests.
   the draft release is only created when macOS arm64 succeeded. If its runner
   is unavailable, re-run the failed job until it is acquired.
 - This is a workaround for the current capacity shortage, not a permanent
-  change. Revisit it when GitHub's capacity is stable and delete the `if:`.
+  change. Revisit it when GitHub's capacity is stable and delete the `select` in
+  the `plan` job.
 
 ## Known issues to schedule
 
