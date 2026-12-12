@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Linux desktop: File > Quit was greyed out and Ctrl+Q did nothing, because the GTK menu cannot run the predefined Quit item. It is now a normal item that quits the app
+- Linux desktop: the dialog for choosing a file to upload only offered the types the page asks for (images from the editor's image button). It now also offers "All files", like a browser does
+
 ### Planned
 - Multi-user support (stretch goal)
 - Automatic database backup (more flexible scheduling)

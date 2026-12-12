@@ -2,6 +2,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod config;
+#[cfg(target_os = "linux")]
+mod file_dialog;
 mod links;
 mod menu;
 mod session;
@@ -52,7 +54,7 @@ fn main() {
             let new_window_app = app.handle().clone();
             let navigation_app = app.handle().clone();
             let download_app = app.handle().clone();
-            WebviewWindowBuilder::from_config(app.handle(), config)?
+            let window = WebviewWindowBuilder::from_config(app.handle(), config)?
                 .on_new_window(move |url, _features| {
                     links::open_new_window(&new_window_app, &url);
                     NewWindowResponse::Deny
@@ -65,6 +67,8 @@ fn main() {
                     _ => true,
                 })
                 .build()?;
+            #[cfg(target_os = "linux")]
+            file_dialog::install(&window)?;
             menu::install(app.handle())?;
             session::open_saved(app.handle().clone());
             Ok(())

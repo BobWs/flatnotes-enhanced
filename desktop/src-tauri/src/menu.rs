@@ -11,6 +11,8 @@ use crate::session::{self, Session};
 const CHANGE_FOLDER: &str = "change-folder";
 const REVEAL_FOLDER: &str = "reveal-folder";
 const OPEN_LOGS: &str = "open-logs";
+#[cfg(target_os = "linux")]
+const QUIT: &str = "quit";
 
 pub fn install(app: &AppHandle) -> tauri::Result<()> {
     let file = Submenu::with_items(
@@ -30,10 +32,23 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
         ],
     )?;
     // On macOS, Quit belongs to the app menu.
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "windows")]
     {
         file.append(&PredefinedMenuItem::separator(app)?)?;
         file.append(&PredefinedMenuItem::quit(app, None)?)?;
+    }
+    // GTK cannot run the predefined Quit: the menu would show it greyed out
+    // and Ctrl+Q would do nothing. This item quits the same way.
+    #[cfg(target_os = "linux")]
+    {
+        file.append(&PredefinedMenuItem::separator(app)?)?;
+        file.append(&MenuItem::with_id(
+            app,
+            QUIT,
+            "Quit",
+            true,
+            Some("CmdOrCtrl+Q"),
+        )?)?;
     }
     let edit = Submenu::with_items(
         app,
@@ -105,6 +120,8 @@ pub fn handle(app: &AppHandle, event: MenuEvent) {
                 let _ = app.opener().open_path(dir.to_string_lossy(), None::<&str>);
             }
         }
+        #[cfg(target_os = "linux")]
+        QUIT => app.exit(0),
         OPEN_LOGS => {
             if let Ok(dir) = session::data_dir(app) {
                 let _ = app
