@@ -1,6 +1,6 @@
 {
   "name": "flatnotes-desktop",
-  "version": "1.21.0",
+  "version": "1.21.1",
   "private": true,
   "description": "Desktop shell for Flatnotes-Enhanced (Tauri 2).",
   "scripts": {

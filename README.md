@@ -54,7 +54,12 @@ Flatnotes-Enhanced elevates the original Flatnotes into a powerful, customizable
 
 ---
 
-## 🆕 What's New in v1.21.0
+## 🆕 What's New in v1.21.1
+
+- **Linux desktop: Quit works** – File → Quit was greyed out and Ctrl+Q did nothing. Both work now.
+- **Linux desktop: choose any file to upload** – The file dialog for attachments now has an "All files" choice next to "Image files", like in a browser, so PDFs, documents and other files can be picked from the editor's image button.
+
+### v1.21.0
 
 - **Expanded folders and tags are remembered** – The sidebar keeps the folders and tags you opened across page refreshes, reloads after moving a note, and app restarts, in both the Docker and desktop editions. The state is stored per device; entries for folders and tags that no longer exist are removed.
 - **Consistent note counts** – Templates are no longer counted in "All Notes" or found by search. Settings → Maintenance has a separate **Templates** row, so Notes, Templates, Archive and Trash add up to everything.
@@ -511,11 +516,11 @@ Flatnotes-Enhanced is also available as a **standalone desktop app** for Windows
 
 | System | File |
 |--------|------|
-| Windows 10 and 11 | `Flatnotes_1.21.0_x64-setup.exe` |
-| macOS, Apple Silicon | `Flatnotes_1.21.0_aarch64.dmg` |
-| macOS, Intel | `Flatnotes_1.21.0_x64.dmg` |
-| Linux (Debian/Ubuntu) | `Flatnotes_1.21.0_amd64.deb` |
-| Linux (any distribution) | `Flatnotes_1.21.0_amd64.AppImage` |
+| Windows 10 and 11 | `Flatnotes_1.21.1_x64-setup.exe` |
+| macOS, Apple Silicon | `Flatnotes_1.21.1_aarch64.dmg` |
+| macOS, Intel | `Flatnotes_1.21.1_x64.dmg` |
+| Linux (Debian/Ubuntu) | `Flatnotes_1.21.1_amd64.deb` |
+| Linux (any distribution) | `Flatnotes_1.21.1_amd64.AppImage` |
 
 **First run:** the installers are not code-signed, so your OS asks for approval once:
 - **Windows:** SmartScreen → More info → Run anyway. No admin rights needed.
@@ -538,6 +543,7 @@ Flatnotes-Enhanced is also available as a **standalone desktop app** for Windows
 ## Tags
 
 - `latest` – newest version (multi-arch: `linux/amd64` + `linux/arm64`)
+- `v1.21.1` – Linux desktop: working Quit menu item and Ctrl+Q, "All files" choice in the file dialog
 - `v1.21.0` – Remembered sidebar state, consistent note counts, desktop attachment preview and links
 - `v1.20.0` – Root notes in the folder sidebar, correct "All Notes" count, faster page loads
 - `v1.19.0` – Desktop edition (pre-release) + index isolation fix for Docker

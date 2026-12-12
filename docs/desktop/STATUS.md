@@ -80,7 +80,7 @@ and returns 412 if the note changed; `GET /api/config` returns
   links in the browser. The opener plugin's click script is off because it
   swallowed clicks on links that open a new window.
 
-- Linux menu and file dialog: muda's GTK backend shows the predefined Quit
+- Version 1.21.1: Linux menu and file dialog: muda's GTK backend shows the predefined Quit
   item greyed out (it only supports copy, cut, paste, select all, About and
   separators), so `menu.rs` adds its own Quit item with Ctrl+Q on Linux
   (Windows keeps the predefined one, macOS has it in the app menu). Undo and
