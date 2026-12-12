@@ -1038,8 +1038,9 @@ dependencies = [
 
 [[package]]
 name = "flatnotes-desktop"
-version = "1.21.0"
+version = "1.21.1"
 dependencies = [
+ "gtk",
  "percent-encoding",
  "serde",
  "serde_json",
@@ -1049,6 +1050,7 @@ dependencies = [
  "tauri-plugin-opener",
  "tauri-plugin-single-instance",
  "tauri-plugin-window-state",
+ "webkit2gtk",
 ]
 
 [[package]]
