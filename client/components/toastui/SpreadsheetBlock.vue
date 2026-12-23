@@ -603,6 +603,7 @@ import {
   parseCSV, parseDelimited, parseMarkdownTableImport,
 } from "./spreadsheetFormat.js";
 import { remapAxis, insertAt, removeAt, swapIndices, permute } from "./spreadsheetMeta.js";
+import { axisDelete, axisFollowOwnRow, axisInsert, axisSwap, rewriteSheetFormulas } from "./spreadsheetRefs.js";
 
 // ─── Props / Emits ────────────────────────────────────────────────────────────
 // `onSave({ data, block })` may return a promise. The sheet stays in edit mode,
@@ -1165,6 +1166,7 @@ function addRowBelow() {
   const at = ri === -1 ? 0 : ri + 1;
   eCells.value.splice(at, 0, Array(numCols.value).fill(""));
   remapRows(insertAt(at));
+  rewriteSheetFormulas(eCells.value, { row: axisInsert(at) });
   nextTick(() => { selectCell(at, 0); focusCell(at, 0); });
 }
 function deleteRow() {
@@ -1172,6 +1174,7 @@ function deleteRow() {
   const ri = (activeCell.value?.[0] ?? 0) >= 0 ? activeCell.value[0] : numRows.value - 1;
   eCells.value.splice(ri, 1);
   remapRows(removeAt(ri));
+  rewriteSheetFormulas(eCells.value, { row: axisDelete(ri) });
   nextTick(() => selectCell(Math.min(ri, numRows.value - 1), activeCell.value?.[1] ?? 0));
 }
 function addColRight() {
@@ -1180,6 +1183,7 @@ function addColRight() {
   eTypes.value.splice(at, 0, "text"); eDecs.value.splice(at, 0, -1);
   eCells.value.forEach(row => row.splice(at, 0, ""));
   remapCols(insertAt(at));
+  rewriteSheetFormulas(eCells.value, { col: axisInsert(at) });
   nextTick(() => { selectCell(-1, at); focusCell(-1, at); });
 }
 function deleteCol() {
@@ -1189,6 +1193,7 @@ function deleteCol() {
   eTypes.value.splice(ci, 1); eDecs.value.splice(ci, 1);
   eCells.value.forEach(row => row.splice(ci, 1));
   remapCols(removeAt(ci));
+  rewriteSheetFormulas(eCells.value, { col: axisDelete(ci) });
   nextTick(() => { if (activeCell.value) selectCell(activeCell.value[0], Math.min(ci, numCols.value - 1)); });
 }
 
@@ -1214,8 +1219,16 @@ function remapCols(mapIndex) {
   for (const r of COL_INDEXED)  r.value = remapAxis(r.value, "col", mapIndex, "col");
   for (const r of CELL_INDEXED) r.value = remapAxis(r.value, "col", mapIndex);
 }
-const swapRowMeta = (a, b) => remapRows(swapIndices(a, b));
-const swapColMeta = (a, b) => remapCols(swapIndices(a, b));
+// Formulas follow the cells they refer to: after two neighbouring rows/columns
+// trade places, references are rewritten along with the styles.
+function afterRowSwap(a, b) {
+  remapRows(swapIndices(a, b));
+  rewriteSheetFormulas(eCells.value, { row: axisSwap(a, b) });
+}
+function afterColSwap(a, b) {
+  remapCols(swapIndices(a, b));
+  rewriteSheetFormulas(eCells.value, { col: axisSwap(a, b) });
+}
 
 function moveRowUp() {
   if (!canMoveRowUp.value) return;
@@ -1226,7 +1239,7 @@ function moveRowUp() {
   eCells.value[ri] = eCells.value[ri - 1];
   eCells.value[ri - 1] = tmp;
   // Remap all row-keyed metadata
-  swapRowMeta(ri, ri - 1);
+  afterRowSwap(ri, ri - 1);
   // Keep active cell following the moved row
   activeCell.value = [ri - 1, ci];
   nextTick(() => focusCell(ri - 1, ci));
@@ -1239,7 +1252,7 @@ function moveRowDown() {
   const tmp = eCells.value[ri];
   eCells.value[ri] = eCells.value[ri + 1];
   eCells.value[ri + 1] = tmp;
-  swapRowMeta(ri, ri + 1);
+  afterRowSwap(ri, ri + 1);
   activeCell.value = [ri + 1, ci];
   nextTick(() => focusCell(ri + 1, ci));
 }
@@ -1256,7 +1269,7 @@ function moveColLeft() {
   // Swap each row's cell values for the two columns
   eCells.value.forEach(row => { [row[ci], row[ci - 1]] = [row[ci - 1], row[ci]]; });
   // Remap all col-keyed metadata
-  swapColMeta(ci, ci - 1);
+  afterColSwap(ci, ci - 1);
   activeCell.value = [ri, ci - 1];
   nextTick(() => { if (ri === -1) focusCell(-1, ci - 1); else focusCell(ri, ci - 1); });
 }
@@ -1270,7 +1283,7 @@ function moveColRight() {
   [eTypes.value[ci], eTypes.value[ci + 1]] = [eTypes.value[ci + 1], eTypes.value[ci]];
   [eDecs.value[ci], eDecs.value[ci + 1]]   = [eDecs.value[ci + 1], eDecs.value[ci]];
   eCells.value.forEach(row => { [row[ci], row[ci + 1]] = [row[ci + 1], row[ci]]; });
-  swapColMeta(ci, ci + 1);
+  afterColSwap(ci, ci + 1);
   activeCell.value = [ri, ci + 1];
   nextTick(() => { if (ri === -1) focusCell(-1, ci + 1); else focusCell(ri, ci + 1); });
 }
@@ -1395,6 +1408,10 @@ function sortByCol(ci, dir) {
   rows.forEach((r, newRi) => { oldToNew[r.ri] = newRi; });
   eCells.value = rows.map(r => r.row);
   remapRows(permute(oldToNew));
+  // Only references to a formula's own row follow it (so =B1*C1 stays row-local);
+  // references to other rows stay where they are, as in Excel.
+  rewriteSheetFormulas(eCells.value, (newRi) => ({ row: axisFollowOwnRow(rows[newRi].ri, newRi) }));
+  cancelFormulaBar();
 }
 
 // ─── Column/Row formula shorthands: C$ = A$ + B$ syntax ──────────────────────

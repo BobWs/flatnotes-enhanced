@@ -10,7 +10,8 @@
  *   functions    SUM AVG AVERAGE MUL PRODUCT MIN MAX COUNT MEDIAN ROUND ABS
  *                SQRT IF
  *
- * Results are a number or one of the error strings #ERR, #DIV/0!, #CIRC!.
+ * Results are a number or one of the error strings #ERR, #DIV/0!, #CIRC!, #REF!
+ * (#REF! is written into a formula when the row or column it pointed at was deleted).
  * Blank cells count as 0 when referenced directly and are skipped in ranges.
  * Errors propagate: a range that contains an error cell yields that error.
  */
@@ -18,8 +19,9 @@
 export const ERR = "#ERR";
 export const DIV0 = "#DIV/0!";
 export const CIRC = "#CIRC!";
+export const REF = "#REF!";
 
-const ERROR_CODES = new Set([ERR, DIV0, CIRC]);
+const ERROR_CODES = new Set([ERR, DIV0, CIRC, REF]);
 
 /** True for the error strings the engine produces. */
 export function isErrorValue(v) {
@@ -111,6 +113,15 @@ export function tokenize(expr) {
         tokens.push({ type: "ref", value: ident });
       }
       continue;
+    }
+
+    if (ch === "#") {
+      if (/^#REF!/i.test(expr.slice(i))) {
+        tokens.push({ type: "referr" });
+        i += 5;
+        continue;
+      }
+      throw new FormulaError(ERR);
     }
 
     const two = expr.slice(i, i + 2);
@@ -328,6 +339,7 @@ export function createSheetEvaluator(rows) {
       if (!t) throw new FormulaError(ERR);
       switch (t.type) {
         case "num": return t.value;
+        case "referr": throw new FormulaError(REF);
         case "range": return rangeValues(t.value[0], t.value[1]);
         case "ref": {
           const m = /^([A-Z]+)(\d+)$/.exec(t.value);
