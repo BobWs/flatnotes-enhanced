@@ -1,11 +1,11 @@
 {
   "name": "flatnotes-enhanced",
-  "version": "1.21.1",
+  "version": "1.22.0",
   "type": "module",
   "description": "A professional-grade, feature-rich fork of Flatnotes with folders, nested tags, popup previews and more.",
   "main": "client/index.html",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "node --test",
     "build": "vite build",
     "watch": "vite build --watch",
     "dev": "vite"

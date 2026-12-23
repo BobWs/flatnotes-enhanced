@@ -49,6 +49,7 @@ import { loadHeaderColors, loadHighlightColors } from "../../appearanceStore.js"
 import { VARIABLES } from "../../variables.js";
 import { TASK_ICONS } from "../../taskIcons.js";
 import WikilinkModal from "../WikilinkModal.vue";
+import { buildSpreadsheetBlock, defaultSpreadsheetData } from "./markdownSpreadsheet.js";
 
 const props = defineProps({
   initialValue: String,
@@ -181,6 +182,35 @@ const searchReplaceButton = {
   },
 };
 
+const insertSpreadsheetButton = {
+  name: "insertSpreadsheet",
+  tooltip: "Insert Spreadsheet",
+  command: "insertSpreadsheet",
+  text: "▦",
+  className: "toastui-editor-toolbar-icons",
+  style: {
+    background: "none",
+    color: "rgb(var(--theme-brand, 248 166 107))",
+    fontSize: "18px",
+    fontWeight: "800",
+    width: "32px",
+  },
+};
+
+// Inserts an empty spreadsheet block at the cursor (Markdown mode) or at the
+// end of the note (WYSIWYG mode, where plain text cannot be inserted as a
+// fenced block without being escaped).
+function insertSpreadsheet() {
+  const block = buildSpreadsheetBlock(defaultSpreadsheetData(3, 3));
+  if (toastEditor.isMarkdownMode()) {
+    toastEditor.insertText("\n\n" + block + "\n\n");
+  } else {
+    const current = toastEditor.getMarkdown().replace(/\s+$/, "");
+    toastEditor.setMarkdown(current + "\n\n" + block + "\n");
+  }
+  toastEditor.focus();
+}
+
 onMounted(async () => {
   await Promise.all([
     loadCallouts(),
@@ -203,6 +233,7 @@ onMounted(async () => {
          "table", "image", "link",
          "code", "codeblock",
          highlightButton, searchReplaceButton, highlightColorButton,
+         insertSpreadsheetButton,
         ],
       ]
     : [
@@ -211,7 +242,7 @@ onMounted(async () => {
         ["ul", "ol", "task", "indent", "outdent"],
         ["table", "image", "link"],
         ["code", "codeblock"],
-        [highlightButton, searchReplaceButton, highlightColorButton, wikilinkButton],
+        [highlightButton, searchReplaceButton, highlightColorButton, wikilinkButton, insertSpreadsheetButton],
       ];
 
   toastEditor = new Editor({
@@ -280,6 +311,8 @@ onMounted(async () => {
     showColorPicker.value = true;
     return true;
   });
+  toastEditor.addCommand("markdown", "insertSpreadsheet", () => { insertSpreadsheet(); return true; });
+  toastEditor.addCommand("wysiwyg", "insertSpreadsheet", () => { insertSpreadsheet(); return true; });
   toastEditor.addCommand("markdown", "wikilink", () => {
     showWikilinkModal.value = true;
     return true;

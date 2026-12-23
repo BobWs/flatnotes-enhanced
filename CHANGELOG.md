@@ -13,6 +13,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.22.0] - 2026-12-23
+
+### Added
+- Spreadsheet blocks: a ```` ```spreadsheet ```` code block in a note shows as an editable sheet in view mode. The Insert Spreadsheet button (▦) in the editor toolbar adds one. Formulas (`=SUM(B1:B3)`, `=IF(...)`, `=MEDIAN(A:A)` and more), column types (number, currency, date, checkbox, emoji), alignment, colours, fonts, undo/redo, paste from Excel or Sheets, and CSV/TSV and Markdown import. See `docs/spreadsheets.md`
+- Formulas keep pointing at the right cells when you insert, delete or move rows and columns. A formula whose row or column was deleted shows `#REF!`
+- Table editor: every table in a note has an "Edit table" button in view mode. The editor adds, deletes and moves rows and columns, sets column alignment, sorts, pastes from Excel or Sheets, imports a CSV and has undo/redo. It edits plain Markdown tables, so the note stays standard Markdown
+
+### Changed
+- Saving a spreadsheet or table checks that the note did not change elsewhere. If it did, the "Note changed elsewhere" dialog opens and nothing is overwritten until you choose. Overwrite and Save as copy now act on the change that was attempted from view mode (checkbox, spreadsheet or table)
+- Note preview popups show spreadsheets and tables read-only and no longer cut a code block in half
+- `npm test` runs the unit tests with Node's built-in runner and works on Node 18 and later
+
+---
+
 ## [1.21.1] - 2026-12-12
 
 ### Fixed

@@ -135,6 +135,7 @@
             :title="note.title"
             :folder="noteFolder"
             :tags="[]"
+            :blocksReadonly="true"
             class="pb-4"
           />
         </div>

@@ -4,7 +4,7 @@
 
 <script setup>
 import Viewer from "@toast-ui/editor/dist/toastui-editor-viewer";
-import { onMounted, ref, watch } from "vue";
+import { createApp, defineAsyncComponent, h, onMounted, onUnmounted, reactive, ref, watch } from "vue";
 
 import baseOptions from "./baseOptions.js";
 import extendedAutolinks from "./extendedAutolinks.js";
@@ -15,6 +15,8 @@ import { loadTaskIcons, getTaskIconColor, isTaskIconsEnabled } from "../../taskI
 import { updateNote } from "../../api.js";
 import { stripFrontmatter } from "../../frontmatter.js";
 import { stripFrontmatterEnabled, loadFrontmatterPrefs } from "../../frontmatterStore.js";
+import { findSpreadsheetBlocks, parseSpreadsheetJson, replaceSpreadsheetBlock } from "./markdownSpreadsheet.js";
+import { findMarkdownTables, parseMarkdownTable, replaceMarkdownTable } from "./markdownTable.js";
 
 const props = defineProps({
   initialValue: String,
@@ -26,6 +28,8 @@ const props = defineProps({
   // lastModified of the note being shown. Checkbox toggles are saved against
   // it so they cannot overwrite a change made elsewhere.
   lastModified: { type: Number, default: null },
+  // Spreadsheets and tables are shown but cannot be edited (the preview popup).
+  blocksReadonly: { type: Boolean, default: false },
 });
 const emit = defineEmits(["saved", "conflict"]);
 
@@ -78,15 +82,7 @@ watch([() => props.title, () => props.created, () => props.updated, () => props.
       viewerInstance.setMarkdown(displayMarkdown(incoming));
     }
     // Re-run post-processors (also re-binds checkboxes after any re-render)
-    setTimeout(() => {
-      applyCustomHeadersAttr(viewerElement.value);
-      processCallouts(viewerElement.value);
-      processDocumentLinks(viewerElement.value);
-      processTaskIcons(viewerElement.value);
-      processCollapsibleGroups(viewerElement.value, props.title || '');
-      processCheckboxes(viewerElement.value);
-      processCopyButtons(viewerElement.value);
-    }, 50);
+    setTimeout(runPostProcessors, 50);
   }
 });
 
@@ -102,6 +98,234 @@ function createSvgIcon(pathData, attrs = {}) {
   path.setAttribute("d", pathData);
   svg.appendChild(path);
   return svg;
+}
+
+// ── Post-processors ──────────────────────────────────────────────────────────
+// Runs after every render. Each step must be safe to run again on a DOM it has
+// already processed (the watcher re-runs them after a save without re-rendering).
+function runPostProcessors() {
+  const el = viewerElement.value;
+  if (!el) return;
+  applyCustomHeadersAttr(el);
+  processSpreadsheets(el);
+  processTables(el);
+  processCallouts(el);
+  processDocumentLinks(el);
+  processTaskIcons(el);
+  processCollapsibleGroups(el, props.title || '');
+  processCheckboxes(el);
+  processCopyButtons(el);
+}
+
+// ── Spreadsheet blocks ───────────────────────────────────────────────────────
+// A ```spreadsheet fence renders as a plain <pre>. Each <pre> whose text equals
+// the body of the next unclaimed spreadsheet block in the note is replaced by a
+// live SpreadsheetBlock. Saving rewrites that block (found by its position among
+// the note's spreadsheet blocks) and sends the note with expectedLastModified,
+// exactly like a checkbox toggle.
+
+const SpreadsheetBlock = defineAsyncComponent({
+  loader: () => import("./SpreadsheetBlock.vue"),
+  errorComponent: {
+    render: () => h("div", { class: "ft-spreadsheet-error" }, "The spreadsheet viewer could not be loaded."),
+  },
+});
+
+// One entry per mounted sheet: { app, host, state, index, body }
+const spreadsheetInstances = [];
+
+function unmountSpreadsheets(onlyDetached) {
+  for (let i = spreadsheetInstances.length - 1; i >= 0; i--) {
+    const inst = spreadsheetInstances[i];
+    if (onlyDetached && inst.host.isConnected) continue;
+    try { inst.app.unmount(); } catch { /* already gone */ }
+    spreadsheetInstances.splice(i, 1);
+  }
+}
+
+function processSpreadsheets(el) {
+  unmountSpreadsheets(true);
+
+  const markdown = currentMarkdown || props.initialValue || '';
+  if (!markdown.includes('spreadsheet')) return;
+  const blocks = findSpreadsheetBlocks(markdown);
+  if (blocks.length === 0) return;
+
+  const claimed = new Set(spreadsheetInstances.map((inst) => inst.index));
+  let cursor = 0;
+  for (const pre of el.querySelectorAll('pre')) {
+    const text = (pre.querySelector('code') ?? pre).textContent.trim();
+    let index = -1;
+    for (let i = cursor; i < blocks.length; i++) {
+      if (!claimed.has(i) && blocks[i].body.trim() === text) { index = i; break; }
+    }
+    if (index === -1) continue;
+    cursor = index + 1;
+
+    const data = parseSpreadsheetJson(blocks[index].body);
+    if (!data) {
+      // Never replace a block we cannot read; leave it as text so it can be fixed.
+      if (!pre.dataset.ftSheetError) {
+        pre.dataset.ftSheetError = '1';
+        const warning = document.createElement('div');
+        warning.className = 'ft-spreadsheet-error';
+        warning.textContent = 'This spreadsheet block is not valid JSON, so it is shown as text. Edit the note to fix it.';
+        pre.before(warning);
+      }
+      continue;
+    }
+    mountSpreadsheet(pre, index, blocks[index].body, data);
+  }
+}
+
+function mountSpreadsheet(pre, index, body, data) {
+  const host = document.createElement('div');
+  host.className = 'ft-spreadsheet-host';
+  pre.replaceWith(host);
+
+  const editable = !!props.title && !props.blocksReadonly;
+  const state = reactive({ data, onSave: null });
+  const inst = { app: null, host, state, index, body };
+  if (editable) state.onSave = (payload) => saveSpreadsheet(inst, payload);
+
+  // A reactive state object lets a save push the stored data back in without remounting.
+  inst.app = createApp({
+    render: () => h(SpreadsheetBlock, { data: state.data, editable, onSave: state.onSave }),
+  });
+  inst.app.mount(host);
+  spreadsheetInstances.push(inst);
+}
+
+// Writes the whole note, checked against the version this viewer last saw or
+// loaded. Shared by spreadsheet and table saves. On a 412 the viewer emits
+// `conflict` with the attempted markdown (see Note.vue) and the thrown error is
+// flagged with `conflict: true`.
+async function persistMarkdown(newMarkdown, what) {
+  if (isSaving) throw new Error('Another save is still in progress. Try again in a moment.');
+  isSaving = true;
+  viewerElement.value && viewerElement.value.classList.add('fn-saving');
+  try {
+    const saved = await updateNote(props.title, props.title, newMarkdown, currentLastModified ?? undefined);
+    currentMarkdown = newMarkdown;
+    currentLastModified = saved.lastModified;
+    return saved;
+  } catch (error) {
+    if (error.response?.status === 412) {
+      emit("conflict", newMarkdown);
+      const conflict = new Error('The note was changed elsewhere, so nothing was saved. Choose how to resolve it in the dialog.');
+      conflict.conflict = true;
+      throw conflict;
+    }
+    throw new Error(`The ${what} could not be saved. Check the connection and try again.`);
+  } finally {
+    isSaving = false;
+    viewerElement.value && viewerElement.value.classList.remove('fn-saving');
+  }
+}
+
+async function saveSpreadsheet(inst, { data, block }) {
+  const markdown = currentMarkdown || props.initialValue || '';
+  const newMarkdown = replaceSpreadsheetBlock(markdown, inst.index, block, inst.body);
+  if (newMarkdown === null) {
+    throw new Error('This spreadsheet no longer matches the note. Reload the note and try again.');
+  }
+  const saved = await persistMarkdown(newMarkdown, 'spreadsheet');
+  inst.body = findSpreadsheetBlocks(newMarkdown)[inst.index].body;
+  inst.state.data = data;
+  emit("saved", saved);
+}
+
+// ── Markdown tables ──────────────────────────────────────────────────────────
+// Every rendered <table> (not those inside a spreadsheet block) gets an "Edit
+// table" button, provided the number of rendered tables equals the number of
+// tables found in the markdown; otherwise the mapping is ambiguous and the
+// buttons are left out. The editor opens in a modal and saves through
+// persistMarkdown.
+
+const TableEditorModal = defineAsyncComponent({
+  loader: () => import("./TableEditorModal.vue"),
+  errorComponent: {
+    render: () => h("div", { class: "ft-spreadsheet-error" }, "The table editor could not be loaded."),
+  },
+});
+
+let tableEditor = null; // { app, host }
+
+function closeTableEditor() {
+  if (!tableEditor) return;
+  tableEditor.app.unmount();
+  tableEditor.host.remove();
+  tableEditor = null;
+}
+
+function processTables(el) {
+  if (!props.title || props.blocksReadonly) return;
+  const tables = Array.from(el.querySelectorAll('table')).filter(
+    (t) => !t.closest('.ft-spreadsheet-host, pre')
+  );
+  if (tables.length === 0) return;
+  const found = findMarkdownTables(currentMarkdown || props.initialValue || '');
+  if (found.length !== tables.length) return;
+
+  tables.forEach((table, index) => {
+    if (table.parentElement?.classList.contains('ft-table-wrap')) return;
+    const wrap = document.createElement('div');
+    wrap.className = 'ft-table-wrap';
+    table.parentNode.insertBefore(wrap, table);
+    wrap.appendChild(table);
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'ft-table-edit';
+    button.textContent = '✏️ Edit table';
+    button.title = 'Edit this table';
+    button.addEventListener('click', () => openTableEditor(index));
+    wrap.appendChild(button);
+  });
+}
+
+function openTableEditor(index) {
+  if (tableEditor) return;
+  const target = findMarkdownTables(currentMarkdown || props.initialValue || '')[index];
+  if (!target) return;
+  const state = reactive({ table: parseMarkdownTable(target.text), saving: false, error: '' });
+  const host = document.createElement('div');
+  document.body.appendChild(host);
+  const app = createApp({
+    render: () =>
+      h(TableEditorModal, {
+        table: state.table,
+        saving: state.saving,
+        error: state.error,
+        onSave: (data) => saveTable(index, target.text, state, data),
+        onClose: closeTableEditor,
+      }),
+  });
+  app.mount(host);
+  tableEditor = { app, host };
+}
+
+async function saveTable(index, expectedText, state, data) {
+  state.error = '';
+  const newMarkdown = replaceMarkdownTable(currentMarkdown || props.initialValue || '', index, data, expectedText);
+  if (newMarkdown === null) {
+    state.error = 'This table no longer matches the note. Close the editor and reload the note.';
+    return;
+  }
+  state.saving = true;
+  try {
+    const saved = await persistMarkdown(newMarkdown, 'table');
+    closeTableEditor();
+    // persistMarkdown already recorded the new content, so the content watcher
+    // would skip its re-render: redraw the viewer from the saved markdown here.
+    viewerInstance.setMarkdown(displayMarkdown(newMarkdown));
+    setTimeout(runPostProcessors, 50);
+    emit("saved", saved);
+  } catch (error) {
+    if (error.conflict) closeTableEditor(); // the conflict dialog carries the attempted content
+    else state.error = error.message;
+  } finally {
+    state.saving = false;
+  }
 }
 
 function processCallouts(el) {
@@ -664,7 +888,7 @@ function processCheckboxes(el) {
         // Revert on failure
         currentMarkdown = liveMd;
         fresh.checked = !nowChecked;
-        if (error.response?.status === 412) emit("conflict");
+        if (error.response?.status === 412) emit("conflict", newMarkdown);
       } finally {
         isSaving = false;
         viewerElement.value && viewerElement.value.classList.remove('fn-saving');
@@ -714,15 +938,7 @@ onMounted(async () => {
   });
 
   // Initial post-processing after the viewer has rendered its DOM
-  setTimeout(() => {
-    applyCustomHeadersAttr(viewerElement.value);
-    processCallouts(viewerElement.value);
-    processDocumentLinks(viewerElement.value);
-    processTaskIcons(viewerElement.value);
-    processCollapsibleGroups(viewerElement.value, props.title || '');
-    processCheckboxes(viewerElement.value);
-    processCopyButtons(viewerElement.value);
-  }, 50);
+  setTimeout(runPostProcessors, 50);
 
   // Re-apply data-custom-headers + re-render whenever the user saves header
   // color settings. headerColors is a reactive ref exported from appearanceStore.
@@ -732,17 +948,14 @@ onMounted(async () => {
       // setMarkdown recreates the .toastui-editor-contents DOM, so we must
       // re-apply the attribute and all post-processors in the callback.
       viewerInstance.setMarkdown(displayMarkdown(currentMarkdown || props.initialValue || ''));
-      setTimeout(() => {
-        applyCustomHeadersAttr(viewerElement.value);
-        processCallouts(viewerElement.value);
-        processDocumentLinks(viewerElement.value);
-        processTaskIcons(viewerElement.value);
-        processCollapsibleGroups(viewerElement.value, props.title || '');
-        processCheckboxes(viewerElement.value);
-        processCopyButtons(viewerElement.value);
-      }, 50);
+      setTimeout(runPostProcessors, 50);
     }
   }, { deep: true });
+});
+
+onUnmounted(() => {
+  unmountSpreadsheets(false);
+  closeTableEditor();
 });
 </script>
 
@@ -757,6 +970,54 @@ onMounted(async () => {
   color: inherit;
   border-radius: 2px;
   padding: 0 2px;
+}
+
+/* Host for a mounted spreadsheet block */
+.ft-table-wrap {
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+}
+.ft-table-edit {
+  position: absolute;
+  top: -1.6rem;
+  right: 0;
+  padding: 0.1rem 0.5rem;
+  font-size: 0.7rem;
+  line-height: 1.4;
+  color: rgb(var(--theme-text));
+  background: rgb(var(--theme-background-elevated));
+  border: 1px solid rgb(var(--theme-border));
+  border-radius: 0.375rem;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.ft-table-wrap:hover > .ft-table-edit,
+.ft-table-edit:focus-visible {
+  opacity: 1;
+}
+@media (hover: none) {
+  .ft-table-edit {
+    opacity: 1;
+  }
+}
+.ft-spreadsheet-host {
+  margin: 1rem 0;
+}
+.ft-spreadsheet-host > * {
+  text-indent: 0;
+}
+.ft-spreadsheet-error {
+  margin: 0.5rem 0;
+  padding: 0.4rem 0.75rem;
+  border-radius: 6px;
+  font-size: 0.8rem;
+  background: rgba(239, 68, 68, 0.12);
+  color: #b91c1c;
+}
+body.dark .ft-spreadsheet-error {
+  color: #fca5a5;
 }
 
 
