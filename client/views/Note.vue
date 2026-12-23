@@ -269,7 +269,7 @@
           :tags="noteTags"
           :lastModified="note.lastModified"
           @saved="(saved) => (note = saved)"
-          @conflict="isConflictModalVisible = true"
+          @conflict="viewerConflict"
           class="toast-viewer pb-4"
         />
 
@@ -841,6 +841,18 @@ function saveExisting(
       conflictedSave = { newTitle, newContent, close };
       noteSaveFailure(error);
     });
+}
+
+// A change made from the viewer (checkbox, spreadsheet) was rejected because
+// the note changed elsewhere. Keep the attempted content so the dialog's
+// Overwrite and Save-as-copy actions have something to act on.
+function viewerConflict(newContent) {
+  conflictedSave = {
+    newTitle: note.value.title,
+    newContent,
+    close: false,
+  };
+  isConflictModalVisible.value = true;
 }
 
 // The user chose to keep their version over the change made elsewhere. The

@@ -4,7 +4,7 @@
 
 <script setup>
 import Viewer from "@toast-ui/editor/dist/toastui-editor-viewer";
-import { onMounted, ref, watch } from "vue";
+import { createApp, defineAsyncComponent, h, onMounted, onUnmounted, reactive, ref, watch } from "vue";
 
 import baseOptions from "./baseOptions.js";
 import extendedAutolinks from "./extendedAutolinks.js";
@@ -15,6 +15,7 @@ import { loadTaskIcons, getTaskIconColor, isTaskIconsEnabled } from "../../taskI
 import { updateNote } from "../../api.js";
 import { stripFrontmatter } from "../../frontmatter.js";
 import { stripFrontmatterEnabled, loadFrontmatterPrefs } from "../../frontmatterStore.js";
+import { findSpreadsheetBlocks, parseSpreadsheetJson, replaceSpreadsheetBlock } from "./markdownSpreadsheet.js";
 
 const props = defineProps({
   initialValue: String,
@@ -26,6 +27,8 @@ const props = defineProps({
   // lastModified of the note being shown. Checkbox toggles are saved against
   // it so they cannot overwrite a change made elsewhere.
   lastModified: { type: Number, default: null },
+  // Spreadsheets are shown but cannot be edited (the preview popup).
+  spreadsheetsReadonly: { type: Boolean, default: false },
 });
 const emit = defineEmits(["saved", "conflict"]);
 
@@ -78,15 +81,7 @@ watch([() => props.title, () => props.created, () => props.updated, () => props.
       viewerInstance.setMarkdown(displayMarkdown(incoming));
     }
     // Re-run post-processors (also re-binds checkboxes after any re-render)
-    setTimeout(() => {
-      applyCustomHeadersAttr(viewerElement.value);
-      processCallouts(viewerElement.value);
-      processDocumentLinks(viewerElement.value);
-      processTaskIcons(viewerElement.value);
-      processCollapsibleGroups(viewerElement.value, props.title || '');
-      processCheckboxes(viewerElement.value);
-      processCopyButtons(viewerElement.value);
-    }, 50);
+    setTimeout(runPostProcessors, 50);
   }
 });
 
@@ -102,6 +97,130 @@ function createSvgIcon(pathData, attrs = {}) {
   path.setAttribute("d", pathData);
   svg.appendChild(path);
   return svg;
+}
+
+// ── Post-processors ──────────────────────────────────────────────────────────
+// Runs after every render. Each step must be safe to run again on a DOM it has
+// already processed (the watcher re-runs them after a save without re-rendering).
+function runPostProcessors() {
+  const el = viewerElement.value;
+  if (!el) return;
+  applyCustomHeadersAttr(el);
+  processSpreadsheets(el);
+  processCallouts(el);
+  processDocumentLinks(el);
+  processTaskIcons(el);
+  processCollapsibleGroups(el, props.title || '');
+  processCheckboxes(el);
+  processCopyButtons(el);
+}
+
+// ── Spreadsheet blocks ───────────────────────────────────────────────────────
+// A ```spreadsheet fence renders as a plain <pre>. Each <pre> whose text equals
+// the body of the next unclaimed spreadsheet block in the note is replaced by a
+// live SpreadsheetBlock. Saving rewrites that block (found by its position among
+// the note's spreadsheet blocks) and sends the note with expectedLastModified,
+// exactly like a checkbox toggle.
+
+const SpreadsheetBlock = defineAsyncComponent({
+  loader: () => import("./SpreadsheetBlock.vue"),
+  errorComponent: {
+    render: () => h("div", { class: "ft-spreadsheet-error" }, "The spreadsheet viewer could not be loaded."),
+  },
+});
+
+// One entry per mounted sheet: { app, host, state, index, body }
+const spreadsheetInstances = [];
+
+function unmountSpreadsheets(onlyDetached) {
+  for (let i = spreadsheetInstances.length - 1; i >= 0; i--) {
+    const inst = spreadsheetInstances[i];
+    if (onlyDetached && inst.host.isConnected) continue;
+    try { inst.app.unmount(); } catch { /* already gone */ }
+    spreadsheetInstances.splice(i, 1);
+  }
+}
+
+function processSpreadsheets(el) {
+  unmountSpreadsheets(true);
+
+  const markdown = currentMarkdown || props.initialValue || '';
+  if (!markdown.includes('spreadsheet')) return;
+  const blocks = findSpreadsheetBlocks(markdown);
+  if (blocks.length === 0) return;
+
+  const claimed = new Set(spreadsheetInstances.map((inst) => inst.index));
+  let cursor = 0;
+  for (const pre of el.querySelectorAll('pre')) {
+    const text = (pre.querySelector('code') ?? pre).textContent.trim();
+    let index = -1;
+    for (let i = cursor; i < blocks.length; i++) {
+      if (!claimed.has(i) && blocks[i].body.trim() === text) { index = i; break; }
+    }
+    if (index === -1) continue;
+    cursor = index + 1;
+
+    const data = parseSpreadsheetJson(blocks[index].body);
+    if (!data) {
+      // Never replace a block we cannot read; leave it as text so it can be fixed.
+      if (!pre.dataset.ftSheetError) {
+        pre.dataset.ftSheetError = '1';
+        const warning = document.createElement('div');
+        warning.className = 'ft-spreadsheet-error';
+        warning.textContent = 'This spreadsheet block is not valid JSON, so it is shown as text. Edit the note to fix it.';
+        pre.before(warning);
+      }
+      continue;
+    }
+    mountSpreadsheet(pre, index, blocks[index].body, data);
+  }
+}
+
+function mountSpreadsheet(pre, index, body, data) {
+  const host = document.createElement('div');
+  host.className = 'ft-spreadsheet-host';
+  pre.replaceWith(host);
+
+  const editable = !!props.title && !props.spreadsheetsReadonly;
+  const state = reactive({ data, onSave: null });
+  const inst = { app: null, host, state, index, body };
+  if (editable) state.onSave = (payload) => saveSpreadsheet(inst, payload);
+
+  // A reactive state object lets a save push the stored data back in without remounting.
+  inst.app = createApp({
+    render: () => h(SpreadsheetBlock, { data: state.data, editable, onSave: state.onSave }),
+  });
+  inst.app.mount(host);
+  spreadsheetInstances.push(inst);
+}
+
+async function saveSpreadsheet(inst, { data, block }) {
+  if (isSaving) throw new Error('Another save is still in progress. Try again in a moment.');
+  const markdown = currentMarkdown || props.initialValue || '';
+  const newMarkdown = replaceSpreadsheetBlock(markdown, inst.index, block, inst.body);
+  if (newMarkdown === null) {
+    throw new Error('This spreadsheet no longer matches the note. Reload the note and try again.');
+  }
+
+  isSaving = true;
+  viewerElement.value && viewerElement.value.classList.add('fn-saving');
+  try {
+    const saved = await updateNote(props.title, props.title, newMarkdown, currentLastModified ?? undefined);
+    currentMarkdown = newMarkdown;
+    currentLastModified = saved.lastModified;
+    inst.body = findSpreadsheetBlocks(newMarkdown)[inst.index].body;
+    inst.state.data = data;
+    emit("saved", saved);
+  } catch (error) {
+    if (error.response?.status === 412) {
+      emit("conflict", newMarkdown);
+      throw new Error('The note was changed elsewhere, so nothing was saved. Choose how to resolve it in the dialog.');
+    }
+    throw new Error('The spreadsheet could not be saved. Check the connection and try again.');
+  } finally {
+    isSaving = false;
+    viewerElement.value && viewerElement.value.classList.remove('fn-saving');
+  }
 }
 
 function processCallouts(el) {
@@ -664,7 +783,7 @@ function processCheckboxes(el) {
         // Revert on failure
         currentMarkdown = liveMd;
         fresh.checked = !nowChecked;
-        if (error.response?.status === 412) emit("conflict");
+        if (error.response?.status === 412) emit("conflict", newMarkdown);
       } finally {
         isSaving = false;
         viewerElement.value && viewerElement.value.classList.remove('fn-saving');
@@ -714,15 +833,7 @@ onMounted(async () => {
   });
 
   // Initial post-processing after the viewer has rendered its DOM
-  setTimeout(() => {
-    applyCustomHeadersAttr(viewerElement.value);
-    processCallouts(viewerElement.value);
-    processDocumentLinks(viewerElement.value);
-    processTaskIcons(viewerElement.value);
-    processCollapsibleGroups(viewerElement.value, props.title || '');
-    processCheckboxes(viewerElement.value);
-    processCopyButtons(viewerElement.value);
-  }, 50);
+  setTimeout(runPostProcessors, 50);
 
   // Re-apply data-custom-headers + re-render whenever the user saves header
   // color settings. headerColors is a reactive ref exported from appearanceStore.
@@ -732,18 +843,12 @@ onMounted(async () => {
       // setMarkdown recreates the .toastui-editor-contents DOM, so we must
       // re-apply the attribute and all post-processors in the callback.
       viewerInstance.setMarkdown(displayMarkdown(currentMarkdown || props.initialValue || ''));
-      setTimeout(() => {
-        applyCustomHeadersAttr(viewerElement.value);
-        processCallouts(viewerElement.value);
-        processDocumentLinks(viewerElement.value);
-        processTaskIcons(viewerElement.value);
-        processCollapsibleGroups(viewerElement.value, props.title || '');
-        processCheckboxes(viewerElement.value);
-        processCopyButtons(viewerElement.value);
-      }, 50);
+      setTimeout(runPostProcessors, 50);
     }
   }, { deep: true });
 });
+
+onUnmounted(() => unmountSpreadsheets(false));
 </script>
 
 <style>
@@ -757,6 +862,25 @@ onMounted(async () => {
   color: inherit;
   border-radius: 2px;
   padding: 0 2px;
+}
+
+/* Host for a mounted spreadsheet block */
+.ft-spreadsheet-host {
+  margin: 1rem 0;
+}
+.ft-spreadsheet-host > * {
+  text-indent: 0;
+}
+.ft-spreadsheet-error {
+  margin: 0.5rem 0;
+  padding: 0.4rem 0.75rem;
+  border-radius: 6px;
+  font-size: 0.8rem;
+  background: rgba(239, 68, 68, 0.12);
+  color: #b91c1c;
+}
+body.dark .ft-spreadsheet-error {
+  color: #fca5a5;
 }
 
 
