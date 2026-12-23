@@ -89,6 +89,19 @@ and returns 412 if the note changed; `GET /api/config` returns
   `run-file-chooser` with the system's file chooser (the page's types, then
   "All files"); WebKitGTK's own dialog has no "All files" choice.
 
+- Version 1.22.0: spreadsheet blocks and the table editor. Client only; no
+  server or desktop shell change. `markdownSpreadsheet.js`, `markdownTable.js`
+  find, parse and replace blocks and tables in a note's markdown (fence and
+  frontmatter aware, replaced by position and checked against the text the
+  editor opened with). `spreadsheetFormula.js` evaluates formulas,
+  `spreadsheetRefs.js` rewrites references when rows or columns change.
+  `ToastViewer.vue` mounts `SpreadsheetBlock.vue` and `TableEditorModal.vue`
+  (lazy chunks) and saves through `persistMarkdown()`, which sends
+  `expectedLastModified`; a 412 emits `conflict` with the attempted markdown
+  and `Note.vue` shows its conflict dialog. Unit tests: `npm test`
+  (`client/tests`, Node's built-in runner, no extra dependency). Both features
+  work the same in the Docker and desktop editions.
+
 ## How the pieces fit
 
 - `desktop/src-tauri` is the Tauri 2 shell (Rust). It spawns the bundled
