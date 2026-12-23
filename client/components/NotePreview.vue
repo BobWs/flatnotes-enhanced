@@ -45,6 +45,7 @@
             :created="noteCreated"
             :updated="noteUpdated"
             :tags="tags"
+            :spreadsheetsReadonly="true"
           />
 
           <div
@@ -94,6 +95,7 @@ import { tagColor as tagColorSolid, tagColorLight as tagColorLightFn } from "../
 import ToastViewer from "./toastui/ToastViewer.vue";
 import { formatDateIso } from "../dateFormatter.js";
 import { stripFrontmatter } from "../frontmatter.js";
+import { truncateMarkdown } from "../previewTruncate.js";
 import { stripFrontmatterEnabled, loadFrontmatterPrefs } from "../frontmatterStore.js";
 
 // ── Props ─────────────────────────────────────────────────────────────────────
@@ -134,13 +136,13 @@ const displayTitle = computed(() => {
 
 // Truncate to ~3000 chars for the popup — ToastViewer handles the rest.
 // Frontmatter is stripped before truncation so it never consumes the
-// character budget and doesn't render in the preview popup.
+// character budget and doesn't render in the preview popup. The cut never
+// falls inside a fenced block (see previewTruncate.js).
 const truncatedContent = computed(() => {
   const raw = noteContent.value;
   if (!raw) return "";
   const content = stripFrontmatterEnabled.value ? stripFrontmatter(raw) : raw;
-  if (content.length <= 3000) return content;
-  return content.substring(0, 3000) + "\n\n…";
+  return truncateMarkdown(content, 3000);
 });
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
