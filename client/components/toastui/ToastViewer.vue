@@ -16,6 +16,7 @@ import { updateNote } from "../../api.js";
 import { stripFrontmatter } from "../../frontmatter.js";
 import { stripFrontmatterEnabled, loadFrontmatterPrefs } from "../../frontmatterStore.js";
 import { findSpreadsheetBlocks, parseSpreadsheetJson, replaceSpreadsheetBlock } from "./markdownSpreadsheet.js";
+import { findMarkdownTables, parseMarkdownTable, replaceMarkdownTable } from "./markdownTable.js";
 
 const props = defineProps({
   initialValue: String,
@@ -27,8 +28,8 @@ const props = defineProps({
   // lastModified of the note being shown. Checkbox toggles are saved against
   // it so they cannot overwrite a change made elsewhere.
   lastModified: { type: Number, default: null },
-  // Spreadsheets are shown but cannot be edited (the preview popup).
-  spreadsheetsReadonly: { type: Boolean, default: false },
+  // Spreadsheets and tables are shown but cannot be edited (the preview popup).
+  blocksReadonly: { type: Boolean, default: false },
 });
 const emit = defineEmits(["saved", "conflict"]);
 
@@ -107,6 +108,7 @@ function runPostProcessors() {
   if (!el) return;
   applyCustomHeadersAttr(el);
   processSpreadsheets(el);
+  processTables(el);
   processCallouts(el);
   processDocumentLinks(el);
   processTaskIcons(el);
@@ -181,7 +183,7 @@ function mountSpreadsheet(pre, index, body, data) {
   host.className = 'ft-spreadsheet-host';
   pre.replaceWith(host);
 
-  const editable = !!props.title && !props.spreadsheetsReadonly;
+  const editable = !!props.title && !props.blocksReadonly;
   const state = reactive({ data, onSave: null });
   const inst = { app: null, host, state, index, body };
   if (editable) state.onSave = (payload) => saveSpreadsheet(inst, payload);
@@ -194,32 +196,131 @@ function mountSpreadsheet(pre, index, body, data) {
   spreadsheetInstances.push(inst);
 }
 
-async function saveSpreadsheet(inst, { data, block }) {
+// Writes the whole note, checked against the version this viewer last saw or
+// loaded. Shared by spreadsheet and table saves. On a 412 the viewer emits
+// `conflict` with the attempted markdown (see Note.vue) and the thrown error is
+// flagged with `conflict: true`.
+async function persistMarkdown(newMarkdown, what) {
   if (isSaving) throw new Error('Another save is still in progress. Try again in a moment.');
-  const markdown = currentMarkdown || props.initialValue || '';
-  const newMarkdown = replaceSpreadsheetBlock(markdown, inst.index, block, inst.body);
-  if (newMarkdown === null) {
-    throw new Error('This spreadsheet no longer matches the note. Reload the note and try again.');
-  }
-
   isSaving = true;
   viewerElement.value && viewerElement.value.classList.add('fn-saving');
   try {
     const saved = await updateNote(props.title, props.title, newMarkdown, currentLastModified ?? undefined);
     currentMarkdown = newMarkdown;
     currentLastModified = saved.lastModified;
-    inst.body = findSpreadsheetBlocks(newMarkdown)[inst.index].body;
-    inst.state.data = data;
-    emit("saved", saved);
+    return saved;
   } catch (error) {
     if (error.response?.status === 412) {
       emit("conflict", newMarkdown);
-      throw new Error('The note was changed elsewhere, so nothing was saved. Choose how to resolve it in the dialog.');
+      const conflict = new Error('The note was changed elsewhere, so nothing was saved. Choose how to resolve it in the dialog.');
+      conflict.conflict = true;
+      throw conflict;
     }
-    throw new Error('The spreadsheet could not be saved. Check the connection and try again.');
+    throw new Error(`The ${what} could not be saved. Check the connection and try again.`);
   } finally {
     isSaving = false;
     viewerElement.value && viewerElement.value.classList.remove('fn-saving');
+  }
+}
+
+async function saveSpreadsheet(inst, { data, block }) {
+  const markdown = currentMarkdown || props.initialValue || '';
+  const newMarkdown = replaceSpreadsheetBlock(markdown, inst.index, block, inst.body);
+  if (newMarkdown === null) {
+    throw new Error('This spreadsheet no longer matches the note. Reload the note and try again.');
+  }
+  const saved = await persistMarkdown(newMarkdown, 'spreadsheet');
+  inst.body = findSpreadsheetBlocks(newMarkdown)[inst.index].body;
+  inst.state.data = data;
+  emit("saved", saved);
+}
+
+// ── Markdown tables ──────────────────────────────────────────────────────────
+// Every rendered <table> (not those inside a spreadsheet block) gets an "Edit
+// table" button, provided the number of rendered tables equals the number of
+// tables found in the markdown; otherwise the mapping is ambiguous and the
+// buttons are left out. The editor opens in a modal and saves through
+// persistMarkdown.
+
+const TableEditorModal = defineAsyncComponent({
+  loader: () => import("./TableEditorModal.vue"),
+  errorComponent: {
+    render: () => h("div", { class: "ft-spreadsheet-error" }, "The table editor could not be loaded."),
+  },
+});
+
+let tableEditor = null; // { app, host }
+
+function closeTableEditor() {
+  if (!tableEditor) return;
+  tableEditor.app.unmount();
+  tableEditor.host.remove();
+  tableEditor = null;
+}
+
+function processTables(el) {
+  if (!props.title || props.blocksReadonly) return;
+  const tables = Array.from(el.querySelectorAll('table')).filter(
+    (t) => !t.closest('.ft-spreadsheet-host, pre')
+  );
+  if (tables.length === 0) return;
+  const found = findMarkdownTables(currentMarkdown || props.initialValue || '');
+  if (found.length !== tables.length) return;
+
+  tables.forEach((table, index) => {
+    if (table.parentElement?.classList.contains('ft-table-wrap')) return;
+    const wrap = document.createElement('div');
+    wrap.className = 'ft-table-wrap';
+    table.parentNode.insertBefore(wrap, table);
+    wrap.appendChild(table);
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'ft-table-edit';
+    button.textContent = '✏️ Edit table';
+    button.title = 'Edit this table';
+    button.addEventListener('click', () => openTableEditor(index));
+    wrap.appendChild(button);
+  });
+}
+
+function openTableEditor(index) {
+  if (tableEditor) return;
+  const target = findMarkdownTables(currentMarkdown || props.initialValue || '')[index];
+  if (!target) return;
+  const state = reactive({ table: parseMarkdownTable(target.text), saving: false, error: '' });
+  const host = document.createElement('div');
+  document.body.appendChild(host);
+  const app = createApp({
+    render: () =>
+      h(TableEditorModal, {
+        table: state.table,
+        saving: state.saving,
+        error: state.error,
+        onSave: (data) => saveTable(index, target.text, state, data),
+        onClose: closeTableEditor,
+      }),
+  });
+  app.mount(host);
+  tableEditor = { app, host };
+}
+
+async function saveTable(index, expectedText, state, data) {
+  state.error = '';
+  const newMarkdown = replaceMarkdownTable(currentMarkdown || props.initialValue || '', index, data, expectedText);
+  if (newMarkdown === null) {
+    state.error = 'This table no longer matches the note. Close the editor and reload the note.';
+    return;
+  }
+  state.saving = true;
+  try {
+    const saved = await persistMarkdown(newMarkdown, 'table');
+    closeTableEditor();
+    emit("saved", saved);
+  } catch (error) {
+    if (error.conflict) closeTableEditor(); // the conflict dialog carries the attempted content
+    else state.error = error.message;
+  } finally {
+    state.saving = false;
   }
 }
 
@@ -848,7 +949,10 @@ onMounted(async () => {
   }, { deep: true });
 });
 
-onUnmounted(() => unmountSpreadsheets(false));
+onUnmounted(() => {
+  unmountSpreadsheets(false);
+  closeTableEditor();
+});
 </script>
 
 <style>
@@ -865,6 +969,35 @@ onUnmounted(() => unmountSpreadsheets(false));
 }
 
 /* Host for a mounted spreadsheet block */
+.ft-table-wrap {
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+}
+.ft-table-edit {
+  position: absolute;
+  top: -1.6rem;
+  right: 0;
+  padding: 0.1rem 0.5rem;
+  font-size: 0.7rem;
+  line-height: 1.4;
+  color: rgb(var(--theme-text));
+  background: rgb(var(--theme-background-elevated));
+  border: 1px solid rgb(var(--theme-border));
+  border-radius: 0.375rem;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.ft-table-wrap:hover > .ft-table-edit,
+.ft-table-edit:focus-visible {
+  opacity: 1;
+}
+@media (hover: none) {
+  .ft-table-edit {
+    opacity: 1;
+  }
+}
 .ft-spreadsheet-host {
   margin: 1rem 0;
 }

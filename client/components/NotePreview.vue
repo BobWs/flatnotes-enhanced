@@ -45,7 +45,7 @@
             :created="noteCreated"
             :updated="noteUpdated"
             :tags="tags"
-            :spreadsheetsReadonly="true"
+            :blocksReadonly="true"
           />
 
           <div
