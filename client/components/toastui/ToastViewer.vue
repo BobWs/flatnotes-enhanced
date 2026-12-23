@@ -315,6 +315,10 @@ async function saveTable(index, expectedText, state, data) {
   try {
     const saved = await persistMarkdown(newMarkdown, 'table');
     closeTableEditor();
+    // persistMarkdown already recorded the new content, so the content watcher
+    // would skip its re-render: redraw the viewer from the saved markdown here.
+    viewerInstance.setMarkdown(displayMarkdown(newMarkdown));
+    setTimeout(runPostProcessors, 50);
     emit("saved", saved);
   } catch (error) {
     if (error.conflict) closeTableEditor(); // the conflict dialog carries the attempted content
