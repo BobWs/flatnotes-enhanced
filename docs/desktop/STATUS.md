@@ -89,6 +89,10 @@ and returns 412 if the note changed; `GET /api/config` returns
   `run-file-chooser` with the system's file chooser (the page's types, then
   "All files"); WebKitGTK's own dialog has no "All files" choice.
 
+- Version 1.22.1: dark-theme spreadsheet tints (`SpreadsheetBlock.vue` and
+  `colorToRgbTriplet` in `markdownSpreadsheet.js` only). The tint stays stored as
+  one opaque colour; it is written to `--ssheet-tint` and `body.dark` blends it
+  at 0.22 opacity. Cells with their own text colour keep the solid tint.
 - Version 1.22.0: spreadsheet blocks and the table editor. Client only; no
   server or desktop shell change. `markdownSpreadsheet.js`, `markdownTable.js`
   find, parse and replace blocks and tables in a note's markdown (fence and

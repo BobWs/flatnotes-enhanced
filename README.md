@@ -54,7 +54,11 @@ Flatnotes-Enhanced elevates the original Flatnotes into a powerful, customizable
 
 ---
 
-## 🆕 What's New in v1.22.0
+## 🆕 What's New in v1.22.1
+
+- **Spreadsheet tints in dark themes** – Cell, column and row tint colors now blend into dark themes the way callouts do, so text on a tinted cell stays readable. Light themes look the same as before, and your existing notes need no changes.
+
+### v1.22.0
 
 - **Spreadsheets in notes** – Add a spreadsheet to any note with the ▦ button in the editor toolbar. In view mode click **Edit** to type values and formulas (`=SUM(B1:B3)`, `=IF(A1>0,A1,0)`), set column types (number, currency, date, checkbox), colours and fonts, undo and redo, paste a range from Excel or Google Sheets, or import a CSV. Formulas follow their cells when you insert, delete or move rows and columns. The sheet is stored as plain text inside the note. See [docs/spreadsheets.md](docs/spreadsheets.md).
 - **Table editor** – Hover a table in a note and click **Edit table** to add, delete, move and sort rows and columns, set alignment, paste from Excel or Sheets and import a CSV. It edits ordinary Markdown tables, so your notes stay portable.
@@ -524,11 +528,11 @@ Flatnotes-Enhanced is also available as a **standalone desktop app** for Windows
 
 | System | File |
 |--------|------|
-| Windows 10 and 11 | `Flatnotes_1.22.0_x64-setup.exe` |
-| macOS, Apple Silicon | `Flatnotes_1.22.0_aarch64.dmg` |
-| macOS, Intel | `Flatnotes_1.22.0_x64.dmg` |
-| Linux (Debian/Ubuntu) | `Flatnotes_1.22.0_amd64.deb` |
-| Linux (any distribution) | `Flatnotes_1.22.0_amd64.AppImage` |
+| Windows 10 and 11 | `Flatnotes_1.22.1_x64-setup.exe` |
+| macOS, Apple Silicon | `Flatnotes_1.22.1_aarch64.dmg` |
+| macOS, Intel | `Flatnotes_1.22.1_x64.dmg` |
+| Linux (Debian/Ubuntu) | `Flatnotes_1.22.1_amd64.deb` |
+| Linux (any distribution) | `Flatnotes_1.22.1_amd64.AppImage` |
 
 **First run:** the installers are not code-signed, so your OS asks for approval once:
 - **Windows:** SmartScreen → More info → Run anyway. No admin rights needed.
@@ -551,6 +555,7 @@ Flatnotes-Enhanced is also available as a **standalone desktop app** for Windows
 ## Tags
 
 - `latest` – newest version (multi-arch: `linux/amd64` + `linux/arm64`)
+- `v1.22.1` – Dark-theme tint fix for spreadsheets
 - `v1.22.0` – Spreadsheets in notes, table editor, formulas that follow row and column changes
 - `v1.21.1` – Linux desktop: working Quit menu item and Ctrl+Q, "All files" choice in the file dialog
 - `v1.21.0` – Remembered sidebar state, consistent note counts, desktop attachment preview and links
