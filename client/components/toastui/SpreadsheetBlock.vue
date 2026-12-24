@@ -496,6 +496,7 @@
               :class="{
                 'ssheet-cell--active': isEditing && activeCell && activeCell[0] === ri && activeCell[1] === ci,
                 'ssheet-cell--cross':  isEditing && isCross(ri, ci),
+                'ssheet-cell--tint':   !!adaptiveTintRgb(ri, ci),
               }"
               :style="cellStyle(ri, ci)"
               @click="isEditing && clickCell(ri, ci)"
@@ -593,7 +594,7 @@
 
 <script setup>
 import { ref, computed, nextTick, watch, onMounted, onBeforeUnmount } from "vue";
-import { buildSpreadsheetBlock, normalizeSpreadsheet } from "./markdownSpreadsheet.js";
+import { buildSpreadsheetBlock, colorToRgbTriplet, normalizeSpreadsheet } from "./markdownSpreadsheet.js";
 import {
   colLetter, colIndex, isFormula as isFormulaText, isErrorValue,
   createSheetEvaluator, evaluateFormulaAt,
@@ -619,7 +620,7 @@ const SWATCHES = [
   { c: "#fef08a", l: "Yellow" }, { c: "#bbf7d0", l: "Green"  },
   { c: "#bfdbfe", l: "Blue"   }, { c: "#fecaca", l: "Red"    },
   { c: "#e9d5ff", l: "Purple" }, { c: "#fed7aa", l: "Orange" },
-  { c: "#d1d5db", l: "Gray"   }, { c: "#1e293b", l: "Dark"   },
+  { c: "#d1d5db", l: "Gray"   }, { c: "#64748b", l: "Slate"  },
 ];
 const TEXT_SWATCHES = [
   { c: "#1e293b", l: "Dark"  }, { c: "#ffffff", l: "White"  },
@@ -1594,10 +1595,20 @@ function rowStyle(ri) {
   const h = rowHeights.value[ri];
   return h ? `height:${h}px;` : "";
 }
+// A tint is stored as one opaque colour. Unless the cell also has its own text
+// colour (the two were chosen as a pair), it is drawn through --ssheet-tint so
+// the dark theme can blend it in translucently, like callouts.
+function adaptiveTintRgb(ri, ci) {
+  const tint = getTint(ri, ci);
+  return tint && !getTextColor(ri, ci) ? colorToRgbTriplet(tint) : null;
+}
 function cellStyle(ri, ci) {
   const tint = getTint(ri, ci);
   const parts = [colStyle(ci)];
-  if (tint) parts.push(`background:${tint}`);
+  if (tint) {
+    const rgb = adaptiveTintRgb(ri, ci);
+    parts.push(rgb ? `--ssheet-tint:${rgb}` : `background:${tint}`);
+  }
   if (borderColor.value) parts.push(`border-color:${borderColor.value}; border-width:${borderWidth.value}px;`);
   return parts.join(";");
 }
@@ -1843,6 +1854,7 @@ body.dark .ssheet-notice--err { color:#fca5a5; }
 .ssheet-cell { border:1px solid rgb(var(--theme-border,226 232 240)); padding:0; min-width:100px; transition:background 0.1s; }
 .ssheet-cell--active { outline:2px solid rgb(var(--theme-brand,248 166 107)); outline-offset:-2px; }
 .ssheet-cell--cross  { background:rgb(var(--theme-brand,248 166 107)/0.04); }
+.ssheet-cell.ssheet-cell--tint { background:rgb(var(--ssheet-tint)); }
 .ssheet-input { display:block; width:100%; padding:0.22rem 0.5rem; background:transparent; border:none; outline:none; font-size:0.75rem; line-height:1.4; color:rgb(var(--theme-text,15 23 42)); min-height:1.65rem; min-width:100px; }
 .ssheet-input--head    { font-weight:700; }
 .ssheet-input--formula { color:rgb(var(--theme-brand,248 166 107)); }
@@ -2030,6 +2042,8 @@ body.dark .ssheet-head-cell {
 body.dark .ssheet-cell {
   border-color: rgb(var(--theme-border,55 65 81));
 }
+/* 0.22 keeps the theme text at >= 4.5:1 (WCAG AA) on the palest swatch (yellow). */
+body.dark .ssheet-cell.ssheet-cell--tint { background:rgb(var(--ssheet-tint) / 0.22); }
 body.dark .ssheet-input { color: rgb(var(--theme-text,230 236 245)); }
 body.dark .ssheet-view-head { color: rgb(var(--theme-text,230 236 245)); }
 body.dark .ssheet-display { color: rgb(var(--theme-text,230 236 245)); }

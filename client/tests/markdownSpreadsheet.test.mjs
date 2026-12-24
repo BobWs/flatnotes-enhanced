@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   defaultSpreadsheetData, parseSpreadsheetJson, serializeSpreadsheetJson, buildSpreadsheetBlock,
-  findSpreadsheetBlocks, replaceSpreadsheetBlock, safeColor, safeFontFamily,
+  findSpreadsheetBlocks, replaceSpreadsheetBlock, safeColor, safeFontFamily, colorToRgbTriplet,
 } from "../components/toastui/markdownSpreadsheet.js";
 
 test("default data is a valid 3x3 sheet", () => {
@@ -111,4 +111,16 @@ test("replace keeps CRLF notes consistent", () => {
   const crlf = "a\r\n```spreadsheet\r\n{}\r\n```\r\nb";
   const out = replaceSpreadsheetBlock(crlf, 0, "```spreadsheet\nX\n```", "{}");
   assert.equal(out, "a\r\n```spreadsheet\r\nX\r\n```\r\nb");
+});
+
+test("colorToRgbTriplet reads opaque colours and leaves the rest alone", () => {
+  assert.equal(colorToRgbTriplet("#fef08a"), "254 240 138");
+  assert.equal(colorToRgbTriplet("#FFF"), "255 255 255");
+  assert.equal(colorToRgbTriplet("rgb(10, 20, 30)"), "10 20 30");
+  assert.equal(colorToRgbTriplet("rgb(10 20 30)"), "10 20 30");
+  assert.equal(colorToRgbTriplet("#fef08a80"), null); // translucent: used as is
+  assert.equal(colorToRgbTriplet("rgba(1,2,3,0.5)"), null);
+  assert.equal(colorToRgbTriplet("rgb(300, 0, 0)"), null);
+  assert.equal(colorToRgbTriplet("red; background:url(x)"), null);
+  assert.equal(colorToRgbTriplet(undefined), null);
 });
