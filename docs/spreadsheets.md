@@ -39,7 +39,8 @@ note. Save the note, then click **Edit** on the sheet in view mode.
 - Column types: text, number, checkbox, emoji, currency (USD, EUR, GBP, JPY),
   dates (several formats). Columns can be aligned and given a number of decimals.
 - Cells, rows and columns can be tinted, bold, italic, struck through, coloured, and
-  given a font and size.
+  given a font and size. In dark themes tints are blended into the background so text
+  stays readable; a cell that also has its own text colour keeps the solid tint.
 
 ### Formulas
 

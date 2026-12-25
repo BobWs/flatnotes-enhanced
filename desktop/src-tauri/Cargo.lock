@@ -1038,7 +1038,7 @@ dependencies = [
 
 [[package]]
 name = "flatnotes-desktop"
-version = "1.22.0"
+version = "1.22.1"
 dependencies = [
  "gtk",
  "percent-encoding",

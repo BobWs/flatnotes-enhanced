@@ -13,6 +13,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.22.1] - 2026-12-24
+
+### Fixed
+- Spreadsheet tint colors in dark themes: they were drawn as solid pale colors, which made the cell text hard to read. They now blend into the dark background like callouts. Light themes and saved notes are unchanged. A cell that has both a tint and its own text color keeps the solid tint, because the two were chosen together
+- The "Dark" tint swatch is replaced by "Slate", a mid-tone that is visible in both themes. Existing tints in your notes keep their colors
+
+---
+
 ## [1.22.0] - 2026-12-23
 
 ### Added

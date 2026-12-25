@@ -64,6 +64,21 @@ export function safeColor(v) {
   return "";
 }
 
+/**
+ * "r g b" for an opaque #rgb, #rrggbb or rgb(r, g, b) colour, otherwise null
+ * (translucent and malformed colours are left to be used as they are).
+ */
+export function colorToRgbTriplet(v) {
+  const s = safeColor(v);
+  let m = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/i.exec(s);
+  if (m) return m.slice(1).map((h) => parseInt(h + h, 16)).join(" ");
+  m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(s);
+  if (m) return m.slice(1).map((h) => parseInt(h, 16)).join(" ");
+  m = /^rgb\(\s*(\d{1,3})\s*[,\s]\s*(\d{1,3})\s*[,\s]\s*(\d{1,3})\s*\)$/i.exec(s);
+  if (m && m.slice(1).every((n) => Number(n) <= 255)) return m.slice(1).map(Number).join(" ");
+  return null;
+}
+
 /** A font-family value made of plain names only. */
 export function safeFontFamily(v) {
   if (typeof v !== "string") return "";
