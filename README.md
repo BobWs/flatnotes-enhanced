@@ -54,7 +54,13 @@ Flatnotes-Enhanced elevates the original Flatnotes into a powerful, customizable
 
 ---
 
-## 🆕 What's New in v1.22.1
+## 🆕 What's New in v1.23.0
+
+- **Spreadsheet ribbon** – The spreadsheet toolbar is now a ribbon with Home, Rows & Columns, Style and Data tabs, grouped controls with icons and clear labels, and a visible *Apply to: Cell | Column | Row* switch (it starts on Cell). On a phone only the active tab is shown, in one scrollable row.
+- **Readable text colors** – *Auto* in the text-color row removes a text color so the text follows the theme. A text color picked on its own that cannot be read on the current theme is shown in a nearby readable shade; the saved color does not change. A text color chosen together with a fill color is never touched.
+- **Wrap text** – The *Wrap* button (Home → Alignment) shows long text on several lines for a cell, column or row. Rows grow to fit unless you set a row height. Text that is cut off shows in full when you hover it. Notes without wrap behave as before.
+
+### v1.22.1
 
 - **Spreadsheet tints in dark themes** – Cell, column and row tint colors now blend into dark themes the way callouts do, so text on a tinted cell stays readable. Light themes look the same as before, and your existing notes need no changes.
 
@@ -528,11 +534,11 @@ Flatnotes-Enhanced is also available as a **standalone desktop app** for Windows
 
 | System | File |
 |--------|------|
-| Windows 10 and 11 | `Flatnotes_1.22.1_x64-setup.exe` |
-| macOS, Apple Silicon | `Flatnotes_1.22.1_aarch64.dmg` |
-| macOS, Intel | `Flatnotes_1.22.1_x64.dmg` |
-| Linux (Debian/Ubuntu) | `Flatnotes_1.22.1_amd64.deb` |
-| Linux (any distribution) | `Flatnotes_1.22.1_amd64.AppImage` |
+| Windows 10 and 11 | `Flatnotes_1.23.0_x64-setup.exe` |
+| macOS, Apple Silicon | `Flatnotes_1.23.0_aarch64.dmg` |
+| macOS, Intel | `Flatnotes_1.23.0_x64.dmg` |
+| Linux (Debian/Ubuntu) | `Flatnotes_1.23.0_amd64.deb` |
+| Linux (any distribution) | `Flatnotes_1.23.0_amd64.AppImage` |
 
 **First run:** the installers are not code-signed, so your OS asks for approval once:
 - **Windows:** SmartScreen → More info → Run anyway. No admin rights needed.
@@ -555,6 +561,7 @@ Flatnotes-Enhanced is also available as a **standalone desktop app** for Windows
 ## Tags
 
 - `latest` – newest version (multi-arch: `linux/amd64` + `linux/arm64`)
+- `v1.23.0` – Spreadsheet ribbon, readable text colors, wrap text
 - `v1.22.1` – Dark-theme tint fix for spreadsheets
 - `v1.22.0` – Spreadsheets in notes, table editor, formulas that follow row and column changes
 - `v1.21.1` – Linux desktop: working Quit menu item and Ctrl+Q, "All files" choice in the file dialog

@@ -13,6 +13,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.23.0] - 2026-12-27
+
+### Added
+- Spreadsheet toolbar redesigned as a ribbon with Home, Rows & Columns, Style and Data tabs, captioned groups and icons. The scope switch is now a visible "Apply to: Cell | Column | Row" control and starts on Cell (it used to start on Column). On phones only the active tab is shown, in one scrollable row
+- "Auto" button for the text color of cells (and "Auto text" for headers): removes the text color so the text follows the theme
+- Wrap text: a "Wrap" button (Home → Alignment) for a cell, column or row, stored as `wrapCells`, `wrapCols` and `wrapRows`. Wrapped rows grow to fit unless a row height is set, in which case the text is clipped to it. A column that holds wrapped text and has no set width is held to 20rem. Sheets without these keys are unchanged
+- Cut-off text in a cell shows in full in a tooltip on hover
+
+### Changed
+- Toolbar labels spelled out (Format, Decimals, Locale; one "Size" group; "Sort column" next to its buttons). Import is two direct buttons (CSV file, Markdown table) instead of a dropdown. The fill and text-color "✕" buttons are now "None" and "Auto"
+
+### Fixed
+- Text colors that cannot be read on the current theme (for example dark text on a dark theme) are drawn in a readable shade. Only the display changes; saved colors stay as picked. A text color set together with a fill color (cell tint, or header background and header text) is never adjusted. A header with only a background color gets dark or light text so it can be read
+
+---
+
 ## [1.22.1] - 2026-12-24
 
 ### Fixed

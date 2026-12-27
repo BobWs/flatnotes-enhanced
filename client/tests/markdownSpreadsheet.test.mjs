@@ -124,3 +124,14 @@ test("colorToRgbTriplet reads opaque colours and leaves the rest alone", () => {
   assert.equal(colorToRgbTriplet("red; background:url(x)"), null);
   assert.equal(colorToRgbTriplet(undefined), null);
 });
+
+test("wrap flags are kept, cleaned and only written when set", () => {
+  const d = parseSpreadsheetJson('{"head":["A","B"],"rows":[["x","y"]],"wrapCells":{"0,1":true,"bad":true,"0,0":false},"wrapCols":{"0":1},"wrapRows":{"row:0":true}}');
+  assert.deepEqual(d.wrapCells, { "0,1": true });
+  assert.deepEqual(d.wrapCols, { 0: true });
+  assert.deepEqual(d.wrapRows, { "row:0": true });
+  const out = JSON.parse(serializeSpreadsheetJson(d));
+  assert.deepEqual(out.wrapCells, { "0,1": true });
+  const plain = JSON.parse(serializeSpreadsheetJson(parseSpreadsheetJson('{"head":["A"],"rows":[["x"]]}')));
+  assert.ok(!("wrapCells" in plain) && !("wrapCols" in plain) && !("wrapRows" in plain));
+});

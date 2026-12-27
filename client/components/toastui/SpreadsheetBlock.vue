@@ -46,302 +46,7 @@
     </div>
 
     <!-- ══ Toolbar (edit mode) ════════════════════════════════════════════════ -->
-    <div v-if="isEditing" class="ssheet-toolbar">
-
-      <!-- History -->
-      <button class="ssheet-tb" @click="undo" :disabled="undoCount === 0" title="Undo">↶</button>
-      <button class="ssheet-tb" @click="redo" :disabled="redoCount === 0" title="Redo">↷</button>
-
-      <div class="ssheet-tb-div"></div>
-
-      <!-- Row/col ops -->
-      <button class="ssheet-tb" @click="addRowBelow" title="Add row below">+ Row</button>
-      <button class="ssheet-tb" @click="deleteRow"   title="Delete row">− Row</button>
-      <button class="ssheet-tb" @click="addColRight"  title="Add column right">+ Col</button>
-      <button class="ssheet-tb" @click="deleteCol"    title="Delete column">− Col</button>
-      <button class="ssheet-tb" @click="moveRowUp"   title="Move row up (Alt+↑)" :disabled="!canMoveRowUp">↑ Row</button>
-      <button class="ssheet-tb" @click="moveRowDown" title="Move row down (Alt+↓)" :disabled="!canMoveRowDown">↓ Row</button>
-      <button class="ssheet-tb" @click="moveColLeft"  title="Move column left (Alt+←)" :disabled="!canMoveColLeft">← Col</button>
-      <button class="ssheet-tb" @click="moveColRight" title="Move column right (Alt+→)" :disabled="!canMoveColRight">→ Col</button>
-
-      <div class="ssheet-tb-div"></div>
-
-      <!-- Alignment -->
-      <button class="ssheet-tb" :class="{ 'ssheet-tb--on': colAlign === 'left' }"   @click="setAlign('left')"   title="Align left">⬅</button>
-      <button class="ssheet-tb" :class="{ 'ssheet-tb--on': colAlign === 'center' }" @click="setAlign('center')" title="Align center">↔</button>
-      <button class="ssheet-tb" :class="{ 'ssheet-tb--on': colAlign === 'right' }"  @click="setAlign('right')"  title="Align right">➡</button>
-
-      <div class="ssheet-tb-div"></div>
-
-      <!-- Format -->
-      <span class="ssheet-tb-lbl">Fmt</span>
-      <select class="ssheet-tb-sel" :value="colType" @change="setColType($event.target.value)" title="Column format">
-        <option value="text">Text</option>
-        <option value="number">Number</option>
-        <option value="checkbox">☑ Checkbox</option>
-        <option value="emoji">😊 Emoji/Symbol</option>
-        <option value="currency_usd">$ USD</option>
-        <option value="currency_eur">€ EUR</option>
-        <option value="currency_gbp">£ GBP</option>
-        <option value="currency_jpy">¥ JPY</option>
-        <option value="date_iso">📅 YYYY-MM-DD</option>
-        <option value="date_dmy">📅 DD-MM-YYYY</option>
-        <option value="date_mdy">📅 MM/DD/YYYY</option>
-        <option value="date_year">📅 YYYY</option>
-        <option value="date_textual">📅 Textual (12 Apr, 12 April, 12 Apr 2026)</option>
-      </select>
-
-      <!-- Decimals -->
-      <span class="ssheet-tb-lbl">Dec</span>
-      <select class="ssheet-tb-sel" :value="colDecimals" @change="setColDecimals(+$event.target.value)" title="Decimal places (display only)">
-        <option :value="-1">Auto</option>
-        <option :value="0">0</option>
-        <option :value="1">0.0</option>
-        <option :value="2">0.00</option>
-        <option :value="3">0.000</option>
-      </select>
-
-      <!-- Locale -->
-      <span class="ssheet-tb-lbl">Loc</span>
-      <select class="ssheet-tb-sel" v-model="locale" title="Locale for number/currency formatting">
-        <option value="en-US">en-US</option>
-        <option value="en-GB">en-GB</option>
-        <option value="de-DE">de-DE</option>
-        <option value="fr-FR">fr-FR</option>
-        <option value="ja-JP">ja-JP</option>
-        <option value="nl-NL">nl-NL</option>
-      </select>
-
-      <div class="ssheet-tb-div"></div>
-
-      <!-- Checkbox color (only when active column is checkbox type) -->
-      <template v-if="colType === 'checkbox'">
-        <span class="ssheet-tb-lbl">☑ Color</span>
-        <button
-          v-for="sw in CHECKBOX_SWATCHES" :key="'cb'+sw.c"
-          class="ssheet-swatch"
-          :style="{ background: sw.c, boxShadow: activeCheckboxColor === sw.c ? '0 0 0 2px #fff,0 0 0 3.5px '+sw.c : 'none' }"
-          :title="sw.l"
-          @click="applyCheckboxColor(sw.c)"
-        ></button>
-        <label class="ssheet-color-btn" title="Custom checkbox color">
-          <span>+</span>
-          <input type="color" class="ssheet-color-input" @change="applyCheckboxColor($event.target.value)" />
-        </label>
-        <button class="ssheet-tb ssheet-tb--sm" @click="clearCheckboxColor()" title="Reset checkbox color">✕</button>
-        <div class="ssheet-tb-div"></div>
-      </template>
-
-      <!-- Scope selector — controls what Cell/Col/Row tint+text+bold targets -->
-      <span class="ssheet-tb-lbl">Scope</span>
-      <button class="ssheet-tb" :class="{ 'ssheet-tb--on': tintMode === 'cell' }" @click="tintMode = 'cell'" title="Apply to selected cell">Cell</button>
-      <button class="ssheet-tb" :class="{ 'ssheet-tb--on': tintMode === 'col' }"  @click="tintMode = 'col'"  title="Apply to entire column">Col</button>
-      <button class="ssheet-tb" :class="{ 'ssheet-tb--on': tintMode === 'row' }"  @click="tintMode = 'row'"  title="Apply to entire row">Row</button>
-
-      <div class="ssheet-tb-div"></div>
-
-      <!-- Tint background -->
-      <span class="ssheet-tb-lbl">Tint</span>
-      <button
-        v-for="sw in SWATCHES" :key="sw.c"
-        class="ssheet-swatch"
-        :style="{ background: sw.c, boxShadow: activeSwatch === sw.c ? '0 0 0 2px #fff,0 0 0 3.5px '+sw.c : 'none' }"
-        :title="sw.l + ' · Shift+click to clear'"
-        @click.exact="applyTint(sw.c)"
-        @click.shift.prevent="clearTint()"
-      ></button>
-      <label class="ssheet-color-btn" title="Custom tint color">
-        <span>+</span>
-        <input type="color" class="ssheet-color-input" @change="applyTint($event.target.value)" />
-      </label>
-      <button class="ssheet-tb ssheet-tb--sm" @click="clearTint()" title="Clear tint">✕</button>
-
-      <div class="ssheet-tb-div"></div>
-
-      <!-- Text color -->
-      <span class="ssheet-tb-lbl">Text</span>
-      <button
-        v-for="sw in TEXT_SWATCHES" :key="'t'+sw.c"
-        class="ssheet-swatch"
-        :style="{ background: sw.c, boxShadow: activeTextColor === sw.c ? '0 0 0 2px #fff,0 0 0 3.5px '+sw.c : 'none', border: sw.c === '#ffffff' ? '1px solid #ccc' : 'none' }"
-        :title="sw.l + ' text · Shift+click to clear'"
-        @click.exact="applyTextColor(sw.c)"
-        @click.shift.prevent="clearTextColor()"
-      ></button>
-      <label class="ssheet-color-btn" title="Custom text color">
-        <span>+</span>
-        <input type="color" class="ssheet-color-input" @change="applyTextColor($event.target.value)" />
-      </label>
-      <button class="ssheet-tb ssheet-tb--sm" @click="clearTextColor()" title="Clear text color">✕</button>
-
-      <div class="ssheet-tb-div"></div>
-
-      <!-- Bold / Italic / Strikethrough — all respect Scope -->
-      <button class="ssheet-tb ssheet-tb--bold"
-        :class="{ 'ssheet-tb--on': activeCellBold }"
-        @click="toggleBold()" title="Bold (Cell/Col/Row)">B</button>
-      <button class="ssheet-tb ssheet-tb--italic"
-        :class="{ 'ssheet-tb--on': activeCellItalic }"
-        @click="toggleItalic()" title="Italic (Cell/Col/Row)"><em>I</em></button>
-      <button class="ssheet-tb ssheet-tb--strike"
-        :class="{ 'ssheet-tb--on': activeCellStrike }"
-        @click="toggleStrike()" title="Strikethrough (Cell/Col/Row)">S̶</button>
-
-      <div class="ssheet-tb-div"></div>
-
-      <!-- Font family — searchable dropdown, respects Scope -->
-      <span class="ssheet-tb-lbl">Font</span>
-      <div class="ssheet-font-wrap" @click.stop>
-        <button
-          class="ssheet-tb ssheet-font-btn"
-          :style="{ fontFamily: activeFontFamily || 'inherit' }"
-          @click="showFontPanel = !showFontPanel"
-          title="Font family"
-        >{{ activeFontFamily || 'Default' }} ▾</button>
-        <div v-if="showFontPanel" class="ssheet-font-panel">
-          <input
-            v-model="fontSearch"
-            class="ssheet-font-search"
-            placeholder="Search font…"
-            @keydown.esc.stop="showFontPanel=false"
-          />
-          <div class="ssheet-font-list">
-            <button
-              class="ssheet-font-item"
-              :class="{ 'ssheet-font-item--active': activeFontFamily === '' }"
-              :style="{ fontFamily: 'inherit' }"
-              @click="applyFont(''); showFontPanel=false"
-            >Default</button>
-            <button
-              v-for="f in filteredFonts" :key="f"
-              class="ssheet-font-item"
-              :class="{ 'ssheet-font-item--active': activeFontFamily === f }"
-              :style="{ fontFamily: f }"
-              @click="applyFont(f); showFontPanel=false"
-            >{{ f }}</button>
-          </div>
-        </div>
-      </div>
-      <button class="ssheet-tb ssheet-tb--sm" @click="clearFont()" title="Reset font">✕</button>
-
-      <!-- Font size — select + custom input, respects Scope -->
-      <span class="ssheet-tb-lbl">Size</span>
-      <select class="ssheet-tb-sel" style="max-width:4.2rem"
-        :value="activeFontSize || ''"
-        @change="onFontSizeSelect($event.target.value)"
-        title="Font size">
-        <option value="">Default</option>
-        <option v-for="s in FONT_SIZES" :key="s" :value="s">{{ s }}px</option>
-      </select>
-      <input
-        type="number" min="6" max="96" step="1"
-        class="ssheet-font-size-input"
-        :value="activeFontSize || ''"
-        placeholder="px"
-        title="Custom font size (px)"
-        @change="onFontSizeSelect($event.target.value)"
-        @keydown.enter.prevent="onFontSizeSelect($event.target.value)"
-      />
-      <button class="ssheet-tb ssheet-tb--sm" @click="clearFontSize()" title="Reset font size">✕</button>
-
-      <div class="ssheet-tb-div"></div>
-
-      <!-- Sort active column -->
-      <span class="ssheet-tb-lbl">Sort</span>
-      <button class="ssheet-tb" @click="activeCell && sortByCol(activeCell[1], 'asc')"
-        title="Sort active column ascending (A→Z / 0→9)">↑ A-Z</button>
-      <button class="ssheet-tb" @click="activeCell && sortByCol(activeCell[1], 'desc')"
-        title="Sort active column descending (Z→A / 9→0)">↓ Z-A</button>
-
-      <div class="ssheet-tb-div"></div>
-
-      <!-- Column / Row sizing -->
-      <span class="ssheet-tb-lbl">Size</span>
-      <button class="ssheet-tb" @click="autoFitAllCols()" title="Auto-fit all column widths to content">⟺ Col Auto</button>
-      <button class="ssheet-tb" @click="autoFitAllRows()" title="Reset all rows to auto height">↕ Row Auto</button>
-      <button class="ssheet-tb" @click="openSizePopup('col')" title="Set column width for active column">↔ Col…</button>
-      <button class="ssheet-tb" @click="openSizePopup('row')" title="Set row height for active row">↕ Row…</button>
-
-      <div class="ssheet-tb-div"></div>
-
-      <!-- Border styling -->
-      <span class="ssheet-tb-lbl">Border</span>
-      <label class="ssheet-color-btn" title="Border color (leave blank for default)">
-        <span>🖊</span>
-        <input type="color" class="ssheet-color-input" :value="borderColor || '#94a3b8'"
-          @change="borderColor = $event.target.value" />
-      </label>
-      <select class="ssheet-tb-sel" style="max-width:3.5rem"
-        :value="borderWidth" @change="borderWidth = +$event.target.value"
-        title="Border thickness">
-        <option :value="0">Auto</option>
-        <option :value="0.5">0.5px</option>
-        <option :value="1">1px</option>
-        <option :value="2">2px</option>
-        <option :value="3">3px</option>
-      </select>
-      <button class="ssheet-tb ssheet-tb--sm" @click="borderColor=''; borderWidth=1"
-        title="Reset border to default">✕</button>
-
-      <div class="ssheet-tb-div"></div>
-
-      <!-- Header styling: align + colors + border -->
-      <span class="ssheet-tb-lbl">Header</span>
-      <button class="ssheet-tb" :class="{ 'ssheet-tb--on': headerAlign === 'left' }"
-        @click="headerAlign = headerAlign === 'left' ? '' : 'left'" title="Header align left">⬅</button>
-      <button class="ssheet-tb" :class="{ 'ssheet-tb--on': headerAlign === 'center' }"
-        @click="headerAlign = headerAlign === 'center' ? '' : 'center'" title="Header align center">↔</button>
-      <button class="ssheet-tb" :class="{ 'ssheet-tb--on': headerAlign === 'right' }"
-        @click="headerAlign = headerAlign === 'right' ? '' : 'right'" title="Header align right">➡</button>
-      <label class="ssheet-color-btn" title="Header background color">
-        <span style="font-size:0.6rem">BG</span>
-        <input type="color" class="ssheet-color-input"
-          :value="headerBg || '#f1f5f9'"
-          @change="headerBg = $event.target.value" />
-      </label>
-      <label class="ssheet-color-btn" title="Header text color">
-        <span style="font-size:0.6rem">Aa</span>
-        <input type="color" class="ssheet-color-input"
-          :value="headerText || '#0f172a'"
-          @change="headerText = $event.target.value" />
-      </label>
-      <label class="ssheet-color-btn" title="Header border color">
-        <span style="font-size:0.6rem">🖊</span>
-        <input type="color" class="ssheet-color-input"
-          :value="headerBorderColor || '#94a3b8'"
-          @change="headerBorderColor = $event.target.value" />
-      </label>
-      <select class="ssheet-tb-sel" style="max-width:3.5rem"
-        :value="headerBorderWidth" @change="headerBorderWidth = +$event.target.value"
-        title="Header border thickness (0 = inherit)">
-        <option :value="0">Auto</option>
-        <option :value="1">1px</option>
-        <option :value="2">2px</option>
-        <option :value="3">3px</option>
-      </select>
-      <button class="ssheet-tb ssheet-tb--sm"
-        @click="headerBg=''; headerText=''; headerAlign=''; headerBorderColor=''; headerBorderWidth=0"
-        title="Reset all header styles">✕</button>
-
-      <div class="ssheet-tb-div"></div>
-
-      <!-- Import dropdown -->
-      <div class="ssheet-import-wrap" @click.stop>
-        <button class="ssheet-tb" @click="showImportMenu = !showImportMenu" title="Import data">
-          ⬆ Import ▾
-        </button>
-        <div v-if="showImportMenu" class="ssheet-import-menu">
-          <button class="ssheet-import-item" @click="importCSV()">
-            📄 CSV file…
-            <span class="ssheet-import-hint">Upload a .csv or .tsv file</span>
-          </button>
-          <button class="ssheet-import-item" @click="importMarkdown()">
-            📋 Markdown table…
-            <span class="ssheet-import-hint">Paste a | table |</span>
-          </button>
-        </div>
-      </div>
-    </div>
+    <SpreadsheetToolbar v-if="isEditing" />
 
     <!-- ══ Markdown import modal ════════════════════════════════════════════════ -->
     <div v-if="showMdImportModal"
@@ -462,7 +167,7 @@
                 v-model="eHead[ci]"
                 class="ssheet-input ssheet-input--head"
                 :style="{
-                  color:      headerText   || undefined,
+                  color:      headerTextDisplay || undefined,
                   textAlign:  headerAlign  || undefined,
                   fontFamily: fontFamilyCols[ci] || undefined,
                   fontSize:   fontSizeCols[ci] ? fontSizeCols[ci]+'px' : undefined,
@@ -473,7 +178,7 @@
               <!-- Read-only display -->
               <div v-else class="ssheet-view-head"
                 :style="{
-                  color:      headerText   || undefined,
+                  color:      headerTextDisplay || undefined,
                   textAlign:  headerAlign  || undefined,
                   fontFamily: fontFamilyCols[ci] || undefined,
                   fontSize:   fontSizeCols[ci] ? fontSizeCols[ci]+'px' : undefined,
@@ -559,8 +264,10 @@
                 :class="{
                   'ssheet-display--formula': isFormula(ri, ci) && !isError(ri, ci),
                   'ssheet-display--error':   isError(ri, ci),
+                  'ssheet-display--wrap':    isWrapCell(ri, ci),
                 }"
                 :style="displayStyle(ri, ci)"
+                @mouseenter="titleIfTruncated"
               >{{ displayValue(ri, ci) }}</div>
             </td>
           </tr>
@@ -593,7 +300,8 @@
 </template>
 
 <script setup>
-import { ref, computed, nextTick, watch, onMounted, onBeforeUnmount } from "vue";
+import { ref, computed, nextTick, provide, reactive, watch, onMounted, onBeforeUnmount } from "vue";
+import SpreadsheetToolbar from "./SpreadsheetToolbar.vue";
 import { buildSpreadsheetBlock, colorToRgbTriplet, normalizeSpreadsheet } from "./markdownSpreadsheet.js";
 import {
   colLetter, colIndex, isFormula as isFormulaText, isErrorValue,
@@ -603,6 +311,7 @@ import {
   fmtNum, parseDateStr, fmtDateParts, isCheckedValue, detectColType,
   parseCSV, parseDelimited, parseMarkdownTableImport,
 } from "./spreadsheetFormat.js";
+import { blend, parseTriplet, readableTextColor, textColorForBackground } from "./colorContrast.js";
 import { remapAxis, insertAt, removeAt, swapIndices, permute } from "./spreadsheetMeta.js";
 import { axisDelete, axisFollowOwnRow, axisInsert, axisSwap, rewriteSheetFormulas } from "./spreadsheetRefs.js";
 
@@ -696,7 +405,6 @@ const headerBorderColor = ref(""); // "" = inherit from borderColor
 const headerBorderWidth = ref(0);  // 0 = inherit
 
 // Import dropdown / modal state
-const showImportMenu    = ref(false);
 const showMdImportModal = ref(false);
 const mdImportText      = ref("");
 
@@ -718,10 +426,13 @@ const italicRows   = ref({});
 const strikeRows   = ref({});
 const strikeCols   = ref({});
 const strikeCells  = ref({});
+const wrapRows     = ref({});
+const wrapCols     = ref({});
+const wrapCells    = ref({});
 
 const activeSwatch    = ref("");
 const activeTextColor = ref("");
-const tintMode        = ref("col"); // "cell" | "col" | "row"
+const tintMode        = ref("cell"); // "cell" | "col" | "row"
 
 // Checkbox colors: { ci: hex }
 const checkboxColors    = ref({});
@@ -795,6 +506,9 @@ function applyData(d) {
   strikeCols.value   = { ...(d.strikeCols   ?? {}) };
   strikeCells.value  = { ...(d.strikeCells  ?? {}) };
   strikeRows.value   = { ...(d.strikeRows   ?? {}) };
+  wrapCols.value     = { ...(d.wrapCols     ?? {}) };
+  wrapCells.value    = { ...(d.wrapCells    ?? {}) };
+  wrapRows.value     = { ...(d.wrapRows     ?? {}) };
   colWidths.value  = { ...(d.colWidths  ?? {}) };
   rowHeights.value = { ...(d.rowHeights ?? {}) };
   borderColor.value  = d.borderColor  ?? "";
@@ -818,9 +532,53 @@ function cloneFromProp() { applyData(props.data); }
 cloneFromProp();
 
 // ─── Popups: close on outside click ───────────────────────────────────────────
-function closePopups() { showImportMenu.value = false; showFontPanel.value = false; }
+function closePopups() { showFontPanel.value = false; }
 onMounted(() => document.addEventListener("click", closePopups));
 onBeforeUnmount(() => document.removeEventListener("click", closePopups));
+
+// ─── Theme colours for the readability guard ──────────────────────────────────
+// Colours are stored as picked; only what is drawn is adjusted (see
+// guardedTextColor). The guard needs the current theme's colours, which change
+// when the user switches theme, so they are re-read when <body> changes.
+const themeBg      = ref([255, 255, 255]);
+const themeSurface = ref([241, 245, 249]);
+const themeText    = ref([15, 23, 42]);
+const isDarkTheme  = ref(false);
+function readTheme() {
+  const dark = document.body.classList.contains("dark");
+  const cs = getComputedStyle(document.body);
+  const pick = (name, light, darkFallback) => parseTriplet(cs.getPropertyValue(name)) ?? (dark ? darkFallback : light);
+  isDarkTheme.value  = dark;
+  themeBg.value      = pick("--theme-background", [255, 255, 255], [30, 30, 40]);
+  themeSurface.value = pick("--theme-surface", [241, 245, 249], [40, 44, 55]);
+  themeText.value    = pick("--theme-text", [15, 23, 42], [230, 236, 245]);
+}
+let themeObserver = null;
+onMounted(() => {
+  readTheme();
+  themeObserver = new MutationObserver(readTheme);
+  themeObserver.observe(document.body, { attributes: true, attributeFilter: ["class", "style"] });
+});
+onBeforeUnmount(() => themeObserver?.disconnect());
+
+function rgbOf(color) { return parseTriplet(colorToRgbTriplet(color) ?? ""); }
+// A text colour chosen on its own is shown as picked unless it cannot be read
+// on `bgRgb`; then a nearby readable shade is drawn instead.
+function guardedTextColor(color, bgRgb) {
+  const rgb = rgbOf(color);
+  return (rgb && readableTextColor(rgb, bgRgb)) || color;
+}
+// Header text as drawn. A background and a text colour chosen together are kept
+// as they are; a lone one is checked against the theme colour it meets.
+const headerTextDisplay = computed(() => {
+  if (headerBg.value && headerText.value) return headerText.value;
+  if (headerText.value) {
+    const headBg = isDarkTheme.value ? themeSurface.value : blend(themeSurface.value, themeBg.value, 0.6);
+    return guardedTextColor(headerText.value, headBg);
+  }
+  if (headerBg.value) return textColorForBackground(rgbOf(headerBg.value), themeText.value) || "";
+  return "";
+});
 
 // When the viewer pushes new data in (after a save), show it unless the user is editing.
 watch(() => props.data, () => {
@@ -857,6 +615,12 @@ const activeCellStrike = computed(() => {
   if (!activeCell.value) return false;
   const [ri, ci] = activeCell.value;
   return !!(strikeCols.value[ci] || strikeCells.value[`${ri},${ci}`] || strikeRows.value[ri]);
+});
+
+const activeCellWrap = computed(() => {
+  if (!activeCell.value) return false;
+  const [ri, ci] = activeCell.value;
+  return isWrapCell(ri, ci);
 });
 
 // ─── Formula bar ──────────────────────────────────────────────────────────────
@@ -929,6 +693,7 @@ function collectData() {
     boldCols: boldCols.value, boldCells: boldCells.value, boldRows: boldRows.value,
     italicCols: italicCols.value, italicCells: italicCells.value, italicRows: italicRows.value,
     strikeCols: strikeCols.value, strikeCells: strikeCells.value, strikeRows: strikeRows.value,
+    wrapCols: wrapCols.value, wrapCells: wrapCells.value, wrapRows: wrapRows.value,
     colWidths: colWidths.value, rowHeights: rowHeights.value,
     borderColor: borderColor.value, borderWidth: borderWidth.value,
     headerBg: headerBg.value, headerText: headerText.value,
@@ -1208,9 +973,9 @@ const canMoveColRight = computed(() => activeCell.value !== null && activeCell.v
 // Every dictionary keyed by row or column index, grouped by key format
 // (see spreadsheetMeta.js). Row/column operations remap all of them so styles
 // stay with the data they belong to.
-const ROW_INDEXED  = [tintRows, boldRows, italicRows, strikeRows, rowHeights, fontFamilyRows, fontSizeRows];
-const COL_INDEXED  = [tintCols, boldCols, italicCols, strikeCols, colWidths, checkboxColors, fontFamilyCols, fontSizeCols];
-const CELL_INDEXED = [tintCells, boldCells, italicCells, strikeCells, textColors, fontFamilyCells, fontSizeCells];
+const ROW_INDEXED  = [tintRows, boldRows, italicRows, strikeRows, wrapRows, rowHeights, fontFamilyRows, fontSizeRows];
+const COL_INDEXED  = [tintCols, boldCols, italicCols, strikeCols, wrapCols, colWidths, checkboxColors, fontFamilyCols, fontSizeCols];
+const CELL_INDEXED = [tintCells, boldCells, italicCells, strikeCells, wrapCells, textColors, fontFamilyCells, fontSizeCells];
 
 function remapRows(mapIndex) {
   for (const r of ROW_INDEXED)  r.value = remapAxis(r.value, "row", mapIndex, "row");
@@ -1356,6 +1121,16 @@ function toggleItalic() {
     const key = `${ri},${ci}`;
     const n = { ...italicCells.value }; if (n[key]) delete n[key]; else n[key] = true; italicCells.value = n;
   }
+}
+// Wrap text follows "Apply to" like bold/italic. Header cells (row -1) are
+// always wrapped by the viewer already, so a wrap flag only concerns body cells.
+function toggleWrap() {
+  if (!activeCell.value || activeCell.value[0] < 0) return;
+  const [ri, ci] = activeCell.value;
+  const flip = (r, key) => { const n = { ...r.value }; if (n[key]) delete n[key]; else n[key] = true; r.value = n; };
+  if (tintMode.value === "col") flip(wrapCols, ci);
+  else if (tintMode.value === "row") flip(wrapRows, ri);
+  else flip(wrapCells, `${ri},${ci}`);
 }
 function toggleStrike() {
   if (!activeCell.value) return;
@@ -1510,7 +1285,6 @@ function applyImport({ head, rows, align }) {
   eDecs.value = Array(cols).fill(-1);
   // Imported content replaces the sheet, so styles of the old rows/columns no longer apply.
   for (const r of [...ROW_INDEXED, ...COL_INDEXED, ...CELL_INDEXED]) r.value = {};
-  showImportMenu.value    = false;
   showMdImportModal.value = false;
   mdImportText.value      = "";
 }
@@ -1528,7 +1302,6 @@ function importCSV() {
 }
 
 function importMarkdown() {
-  showImportMenu.value = false;
   showMdImportModal.value = true;
   nextTick(() => document.querySelector(".ssheet-md-import-textarea")?.focus());
 }
@@ -1551,12 +1324,19 @@ function getTint(ri, ci)      { return tintCells.value[`${ri},${ci}`] ?? tintCol
 function getTextColor(ri, ci) { return textColors.value[`${ri},${ci}`] ?? textColors.value[`col:${ci}`] ?? textColors.value[`row:${ri}`] ?? null; }
 function isBoldCell(ri, ci)   { return !!(boldCols.value[ci] || boldCells.value[`${ri},${ci}`] || boldRows.value[ri]); }
 function isItalicCell(ri, ci) { return !!(italicCols.value[ci] || italicCells.value[`${ri},${ci}`] || italicRows.value[ri]); }
+const wrapBoundCols = computed(() => {
+  const cols = new Set(Object.keys(wrapCols.value).map(Number));
+  if (Object.keys(wrapRows.value).length) for (let ci = 0; ci < numCols.value; ci++) cols.add(ci);
+  for (const key of Object.keys(wrapCells.value)) cols.add(Number(key.split(",")[1]));
+  return cols;
+});
+function isWrapCell(ri, ci)   { return !!(wrapCols.value[ci] || wrapCells.value[`${ri},${ci}`] || wrapRows.value[ri]); }
 function isStrikeCell(ri, ci) { return !!(strikeCols.value[ci] || strikeCells.value[`${ri},${ci}`] || strikeRows.value[ri]); }
 
 function _headerBaseParts(ci) {
   const parts = [];
   if (headerBg.value)    parts.push(`background:${headerBg.value}`);
-  if (headerText.value)  parts.push(`color:${headerText.value}`);
+  if (headerTextDisplay.value) parts.push(`color:${headerTextDisplay.value}`);
   if (headerAlign.value) parts.push(`text-align:${headerAlign.value}`);
   if (headerBorderColor.value) {
     const bw = headerBorderWidth.value || borderWidth.value || 1;
@@ -1605,12 +1385,19 @@ function adaptiveTintRgb(ri, ci) {
 function cellStyle(ri, ci) {
   const tint = getTint(ri, ci);
   const parts = [colStyle(ci)];
+  // A column holding wrapped text, without a set width, is held to a readable width.
+  if (wrapBoundCols.value.has(ci) && !colWidths.value[ci]) parts.push("max-width:20rem");
   if (tint) {
     const rgb = adaptiveTintRgb(ri, ci);
     parts.push(rgb ? `--ssheet-tint:${rgb}` : `background:${tint}`);
   }
   if (borderColor.value) parts.push(`border-color:${borderColor.value}; border-width:${borderWidth.value}px;`);
   return parts.join(";");
+}
+// Native tooltip with the full text, only when the cell is actually cut off.
+function titleIfTruncated(e) {
+  const el = e.currentTarget;
+  el.title = el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight ? el.textContent.trim() : "";
 }
 function displayStyle(ri, ci) {
   const style = { textAlign: alignStyle(ci) };
@@ -1619,8 +1406,14 @@ function displayStyle(ri, ci) {
   if (isBoldCell(ri, ci))   style.fontWeight = "600";
   if (isItalicCell(ri, ci)) style.fontStyle  = "italic";
   if (isStrikeCell(ri, ci)) style.textDecoration = "line-through";
+  // With a manual row height the wrapped text is clipped to it instead of growing the row.
+  if (isWrapCell(ri, ci) && rowHeights.value[ri]) {
+    style.maxHeight = rowHeights.value[ri] + "px";
+    style.boxSizing = "border-box"; // the viewer's own styles may set content-box
+  }
   if (textColor) {
-    style.color = textColor;
+    // A text colour set together with a fill is a pair and is shown as picked.
+    style.color = tint ? textColor : guardedTextColor(textColor, themeBg.value);
   } else if (isFormula(ri, ci) && !isError(ri, ci) && !tint) {
     style.color = "rgb(var(--theme-brand,248 166 107))";
   }
@@ -1791,6 +1584,23 @@ function displayValue(ri, ci) {
   if (!isNaN(num) && raw.trim() !== "" && (colType !== "text" || dec >= 0)) return fmtNum(num, colType, dec, locale.value);
   return raw;
 }
+// ─── Ribbon context ───────────────────────────────────────────────────────────
+// SpreadsheetToolbar.vue reads and drives the editing state through this
+// object (refs unwrap, so `ctx.tintMode = "row"` writes the ref). Keep this
+// after every declaration it lists.
+provide("ssheetToolbar", reactive({
+  undo, redo, undoCount, redoCount, addRowBelow, deleteRow, addColRight, deleteCol, moveRowUp,
+  moveRowDown, moveColLeft, moveColRight, canMoveRowUp, canMoveRowDown, canMoveColLeft,
+  canMoveColRight, activeCell, tintMode, colAlign, setAlign, colType, setColType, colDecimals,
+  setColDecimals, locale, CHECKBOX_SWATCHES, activeCheckboxColor, applyCheckboxColor,
+  clearCheckboxColor, SWATCHES, activeSwatch, applyTint, clearTint, TEXT_SWATCHES,
+  activeTextColor, applyTextColor, clearTextColor, activeCellBold, activeCellItalic,
+  activeCellStrike, toggleBold, toggleItalic, toggleStrike, showFontPanel, fontSearch,
+  filteredFonts, activeFontFamily, applyFont, clearFont, FONT_SIZES, activeFontSize,
+  onFontSizeSelect, clearFontSize, sortByCol, autoFitAllCols, autoFitAllRows, openSizePopup,
+  borderColor, borderWidth, headerAlign, headerBg, headerText, headerBorderColor,
+  headerBorderWidth, importCSV, importMarkdown, activeCellWrap, toggleWrap,
+}));
 </script>
 
 <style>
@@ -1822,23 +1632,11 @@ body.dark .ssheet-notice--err { color:#fca5a5; }
 .ssheet-fbar-preview { font-family:monospace; font-size:0.65rem; font-weight:700; flex-shrink:0; padding:0.15rem 0.5rem; border-radius:4px; color:rgb(var(--theme-brand,248 166 107)); border:1px solid rgb(var(--theme-brand,248 166 107)/0.35); }
 .ssheet-fbar-preview--err { color:#f87171; border-color:#f87171; }
 /* Toolbar */
-.ssheet-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:0.25rem; padding:0.3rem 0.6rem; border-bottom:1px solid rgb(var(--theme-border,226 232 240)); background:rgb(var(--theme-background,255 255 255)); flex-shrink:0; }
 .ssheet-tb { padding:0.1rem 0.4rem; border-radius:0.25rem; font-size:0.68rem; border:1px solid rgb(var(--theme-border,226 232 240)); background:transparent; color:inherit; cursor:pointer; user-select:none; transition:border-color 0.12s,background 0.12s; white-space:nowrap; }
 .ssheet-tb:hover { border-color:rgb(var(--theme-brand,248 166 107)/0.5); background:rgb(var(--theme-brand,248 166 107)/0.07); }
 .ssheet-tb--on { border-color:rgb(var(--theme-brand,248 166 107)); background:rgb(var(--theme-brand,248 166 107)/0.13); color:rgb(var(--theme-brand,248 166 107)); }
 .ssheet-tb--sm { padding:0.1rem 0.3rem; }
-.ssheet-tb--bold   { font-weight:700; }
-.ssheet-tb--italic { font-style:italic; }
-.ssheet-tb--strike { text-decoration:line-through; }
 .ssheet-tb:disabled { opacity:0.35; cursor:default; pointer-events:none; }
-.ssheet-tb-div { width:1px; height:1rem; background:rgb(var(--theme-border,226 232 240)); flex-shrink:0; align-self:center; margin:0 0.1rem; }
-.ssheet-tb-sel { font-size:0.68rem; border:1px solid rgb(var(--theme-border,226 232 240)); border-radius:0.25rem; padding:0.1rem 0.25rem; outline:none; cursor:pointer; background:rgb(var(--theme-background,255 255 255)); color:rgb(var(--theme-text,15 23 42)); max-width:6rem; }
-.ssheet-tb-lbl { font-size:0.62rem; color:rgb(var(--theme-text-muted,100 116 139)); user-select:none; white-space:nowrap; }
-.ssheet-swatch { width:14px; height:14px; border-radius:3px; border:2px solid transparent; cursor:pointer; flex-shrink:0; transition:transform 0.1s; }
-.ssheet-swatch:hover { transform:scale(1.18); }
-.ssheet-color-btn { width:14px; height:14px; border-radius:3px; border:1px solid rgb(var(--theme-border,226 232 240)); cursor:pointer; display:flex; align-items:center; justify-content:center; font-size:0.6rem; color:rgb(var(--theme-text-muted,100 116 139)); flex-shrink:0; transition:border-color 0.12s; position:relative; }
-.ssheet-color-btn:hover { border-color:rgb(var(--theme-brand,248 166 107)/0.5); }
-.ssheet-color-input { position:absolute; opacity:0; width:100%; height:100%; cursor:pointer; }
 /* Grid */
 .ssheet-grid-wrap { overflow:auto; flex:1; min-height:0; }
 .ssheet-table { border-collapse:collapse; min-width:max-content; width:100%; font-size:0.78rem; }
@@ -1863,18 +1661,13 @@ body.dark .ssheet-notice--err { color:#fca5a5; }
 /* formula cells: no forced italic — color is set via displayStyle() only */
 .ssheet-display--formula { /* color set inline */ }
 .ssheet-display--error   { color:#f87171!important; font-style:normal; }
+.ssheet-display--wrap    { white-space:pre-wrap; overflow-wrap:anywhere; text-overflow:clip; min-width:0; }
 /* Footer */
 .ssheet-footer { padding:0.25rem 0.75rem; background:rgb(var(--theme-surface,241 245 249)/0.5); border-top:1px solid rgb(var(--theme-border,226 232 240)); display:flex; flex-wrap:wrap; align-items:center; gap:0.3rem 0.6rem; flex-shrink:0; }
 .ssheet-footer-lbl  { font-size:0.6rem; font-weight:600; color:rgb(var(--theme-text-muted,100 116 139)); opacity:0.7; user-select:none; }
 .ssheet-footer-hint { font-size:0.6rem; color:rgb(var(--theme-text-muted,100 116 139)); user-select:none; }
 .ssheet-example { font-family:monospace; font-size:0.62rem; color:rgb(var(--theme-text-muted,100 116 139)); cursor:pointer; padding:0.1rem 0.35rem; border-radius:3px; transition:background 0.1s,color 0.1s; }
 .ssheet-example:hover { background:rgb(var(--theme-brand,248 166 107)/0.1); color:rgb(var(--theme-text,15 23 42)); }
-/* Import dropdown */
-.ssheet-import-wrap { position:relative; }
-.ssheet-import-menu { position:absolute; top:calc(100% + 4px); left:0; z-index:300; background:rgb(var(--theme-background,255 255 255)); border:1px solid rgb(var(--theme-border,226 232 240)); border-radius:6px; box-shadow:0 4px 16px rgba(0,0,0,0.12); min-width:180px; overflow:hidden; }
-.ssheet-import-item { display:flex; flex-direction:column; align-items:flex-start; width:100%; padding:0.5rem 0.75rem; font-size:0.72rem; cursor:pointer; border:none; background:transparent; color:rgb(var(--theme-text,15 23 42)); text-align:left; transition:background 0.1s; }
-.ssheet-import-item:hover { background:rgb(var(--theme-brand,248 166 107)/0.08); }
-.ssheet-import-hint { font-size:0.6rem; color:rgb(var(--theme-text-muted,100 116 139)); margin-top:1px; }
 /* Markdown import modal */
 .ssheet-md-import-overlay { position:fixed; inset:0; z-index:400; display:flex; align-items:center; justify-content:center; background:rgba(0,0,0,0.45); backdrop-filter:blur(3px); }
 .ssheet-md-import-card { background:rgb(var(--theme-background,255 255 255)); border:1px solid rgb(var(--theme-border,226 232 240)); border-radius:10px; box-shadow:0 8px 32px rgba(0,0,0,0.18); width:min(540px,94vw); padding:1.25rem; display:flex; flex-direction:column; gap:0.75rem; }
@@ -1883,9 +1676,6 @@ body.dark .ssheet-notice--err { color:#fca5a5; }
 .ssheet-md-import-hint { font-size:0.65rem; color:rgb(var(--theme-text-muted,100 116 139)); line-height:1.4; }
 .ssheet-md-import-actions { display:flex; justify-content:flex-end; gap:0.5rem; }
 /* Dark theme for import UI */
-body.dark .ssheet-import-menu { background:rgb(var(--theme-background,22 27 34)); border-color:rgb(var(--theme-border,48 54 61)); }
-body.dark .ssheet-import-item { color:rgb(var(--theme-text,201 209 217)); }
-body.dark .ssheet-import-item:hover { background:rgb(var(--theme-brand,248 166 107)/0.1); }
 body.dark .ssheet-md-import-card { background:rgb(var(--theme-background,22 27 34)); border-color:rgb(var(--theme-border,48 54 61)); }
 body.dark .ssheet-md-import-title { color:rgb(var(--theme-text,201 209 217)); }
 body.dark .ssheet-md-import-textarea { background:rgb(var(--theme-surface,30 36 44)); border-color:rgb(var(--theme-border,48 54 61)); color:rgb(var(--theme-text,201 209 217)); }
@@ -1931,70 +1721,6 @@ body.dark .ssheet-size-popup-input { background:rgb(var(--theme-surface,30 36 44
 /* Dark theme for emoji picker */
 body.dark .ssheet-emoji-card { background:rgb(var(--theme-background,22 27 34)); border-color:rgb(var(--theme-border,48 54 61)); }
 body.dark .ssheet-emoji-search { background:rgb(var(--theme-surface,30 36 44)); border-color:rgb(var(--theme-border,48 54 61)); color:rgb(var(--theme-text,201 209 217)); }
-/* Font family dropdown */
-.ssheet-font-wrap { position:relative; }
-.ssheet-font-btn {
-  max-width:8rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
-  font-size:0.68rem; min-width:4.5rem; text-align:left;
-}
-.ssheet-font-panel {
-  position:absolute; top:calc(100% + 3px); left:0; z-index:350;
-  background:rgb(var(--theme-background,255 255 255));
-  border:1px solid rgb(var(--theme-border,226 232 240));
-  border-radius:6px; box-shadow:0 4px 18px rgba(0,0,0,0.13);
-  width:200px; display:flex; flex-direction:column; overflow:hidden;
-}
-.ssheet-font-search {
-  margin:0.4rem 0.4rem 0.25rem; padding:0.25rem 0.5rem;
-  border:1px solid rgb(var(--theme-border,226 232 240)); border-radius:4px;
-  font-size:0.7rem; outline:none;
-  background:rgb(var(--theme-background,255 255 255)); color:rgb(var(--theme-text,15 23 42));
-}
-.ssheet-font-search:focus { border-color:rgb(var(--theme-brand,248 166 107)/0.6); }
-.ssheet-font-list {
-  overflow-y:auto; max-height:220px;
-  padding:0.15rem 0;
-}
-.ssheet-font-item {
-  display:block; width:100%; padding:0.28rem 0.75rem; font-size:0.78rem;
-  border:none; background:transparent; color:rgb(var(--theme-text,15 23 42));
-  text-align:left; cursor:pointer; transition:background 0.1s;
-  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
-}
-.ssheet-font-item:hover { background:rgb(var(--theme-brand,248 166 107)/0.08); }
-.ssheet-font-item--active {
-  background:rgb(var(--theme-brand,248 166 107)/0.13);
-  color:rgb(var(--theme-brand,248 166 107));
-}
-/* Font size custom number input */
-.ssheet-font-size-input {
-  width:3rem; padding:0.1rem 0.25rem;
-  border:1px solid rgb(var(--theme-border,226 232 240)); border-radius:0.25rem;
-  font-size:0.68rem; outline:none; background:rgb(var(--theme-background,255 255 255));
-  color:rgb(var(--theme-text,15 23 42));
-}
-.ssheet-font-size-input:focus { border-color:rgb(var(--theme-brand,248 166 107)/0.6); }
-/* Dark theme for font panel */
-body.dark .ssheet-font-panel {
-  background:rgb(var(--theme-background,22 27 34));
-  border-color:rgb(var(--theme-border,48 54 61));
-}
-body.dark .ssheet-font-search {
-  background:rgb(var(--theme-surface,30 36 44));
-  border-color:rgb(var(--theme-border,48 54 61));
-  color:rgb(var(--theme-text,201 209 217));
-}
-body.dark .ssheet-font-item { color:rgb(var(--theme-text,201 209 217)); }
-body.dark .ssheet-font-item:hover { background:rgb(var(--theme-brand,248 166 107)/0.1); }
-body.dark .ssheet-font-item--active {
-  background:rgb(var(--theme-brand,248 166 107)/0.15);
-  color:rgb(var(--theme-brand,248 166 107));
-}
-body.dark .ssheet-font-size-input {
-  background:rgb(var(--theme-surface,30 36 44));
-  border-color:rgb(var(--theme-border,48 54 61));
-  color:rgb(var(--theme-text,201 209 217));
-}
 /* ── Dark theme overrides ────────────────────────────────────────────────── */
 body.dark .ssheet-root {
   background: rgb(var(--theme-background,30 30 40));
@@ -2017,20 +1743,11 @@ body.dark .ssheet-fbar {
 }
 body.dark .ssheet-fbar-ref { border-color: rgb(var(--theme-border,55 65 81)); }
 body.dark .ssheet-fbar-input { color: rgb(var(--theme-text,230 236 245)); }
-body.dark .ssheet-toolbar {
-  background: rgb(var(--theme-background,30 30 40));
-  border-color: rgb(var(--theme-border,55 65 81));
-}
 body.dark .ssheet-tb {
   border-color: rgb(var(--theme-border,55 65 81));
   color: rgb(var(--theme-text,230 236 245));
 }
 body.dark .ssheet-tb:hover { background: rgb(var(--theme-brand,248 166 107)/0.1); }
-body.dark .ssheet-tb-sel {
-  background: rgb(var(--theme-surface,40 44 55));
-  border-color: rgb(var(--theme-border,55 65 81));
-  color: rgb(var(--theme-text,230 236 245));
-}
 body.dark .ssheet-corner,
 body.dark .ssheet-col-letter,
 body.dark .ssheet-gutter,
@@ -2062,6 +1779,4 @@ body.dark .ssheet-example:hover {
   background: rgb(var(--theme-brand,248 166 107)/0.15);
   color: rgb(var(--theme-brand,248 166 107));
 }
-body.dark .ssheet-color-btn { border-color: rgb(var(--theme-border,55 65 81)); color: rgb(var(--theme-text-muted,160 175 195)); }
-body.dark .ssheet-tb-div { background: rgb(var(--theme-border,55 65 81)); }
 </style>
