@@ -18,7 +18,7 @@
  *   decimals:    number[],            // per column, -1 = auto
  *   locale:      string,
  *   tintCells / tintCols / tintRows, textColors,
- *   boldCells / boldCols / boldRows, italicCells|Cols|Rows, strikeCells|Cols|Rows,
+ *   boldCells / boldCols / boldRows, italicCells|Cols|Rows, strikeCells|Cols|Rows, wrapCells|Cols|Rows,
  *   colWidths, rowHeights, borderColor, borderWidth,
  *   headerBg, headerText, headerAlign, headerBorderColor, headerBorderWidth,
  *   checkboxColors,
@@ -42,6 +42,7 @@ const FLAG_MAPS = [
   "boldCells", "boldCols", "boldRows",
   "italicCells", "italicCols", "italicRows",
   "strikeCells", "strikeCols", "strikeRows",
+  "wrapCells", "wrapCols", "wrapRows",
 ];
 const COLOR_MAPS = ["tintCells", "tintCols", "tintRows", "textColors", "checkboxColors"];
 const FONT_MAPS = ["fontFamilyCells", "fontFamilyCols", "fontFamilyRows"];

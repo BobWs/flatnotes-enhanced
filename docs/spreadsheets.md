@@ -38,9 +38,23 @@ note. Save the note, then click **Edit** on the sheet in view mode.
   Markdown table. Importing replaces the sheet's content and styles; use Undo to go back.
 - Column types: text, number, checkbox, emoji, currency (USD, EUR, GBP, JPY),
   dates (several formats). Columns can be aligned and given a number of decimals.
+- The toolbar is a ribbon with four tabs: Home (font, colours, alignment, number
+  format), Rows & Columns, Style (borders, header row) and Data (sort, import).
+  **Apply to: Cell | Column | Row** on the Home tab decides what fill, text colour,
+  bold, italic, strikethrough, font, size and wrap act on; it starts on Cell.
 - Cells, rows and columns can be tinted, bold, italic, struck through, coloured, and
   given a font and size. In dark themes tints are blended into the background so text
   stays readable; a cell that also has its own text colour keeps the solid tint.
+- **Auto** (next to the text colours) removes a text colour so the text follows the
+  theme. A text colour picked without a fill that cannot be read on the current
+  theme (dark text on a dark theme, white on a light one) is shown in a nearby
+  readable shade; the saved colour does not change. A text colour and a fill chosen
+  together, on a cell or on the header row, are shown exactly as picked.
+- **Wrap** (Home → Alignment) shows long text on several lines. Rows grow to fit
+  unless a row height is set; then the text is clipped to it. A column with wrapped
+  text and no set width is held to 20rem. Text that is cut off shows in full when
+  you hover it. Wrap is saved as `wrapCells`, `wrapCols` and `wrapRows` and moves
+  with its rows and columns.
 
 ### Formulas
 

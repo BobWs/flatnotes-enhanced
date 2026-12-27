@@ -264,8 +264,10 @@
                 :class="{
                   'ssheet-display--formula': isFormula(ri, ci) && !isError(ri, ci),
                   'ssheet-display--error':   isError(ri, ci),
+                  'ssheet-display--wrap':    isWrapCell(ri, ci),
                 }"
                 :style="displayStyle(ri, ci)"
+                @mouseenter="titleIfTruncated"
               >{{ displayValue(ri, ci) }}</div>
             </td>
           </tr>
@@ -424,6 +426,9 @@ const italicRows   = ref({});
 const strikeRows   = ref({});
 const strikeCols   = ref({});
 const strikeCells  = ref({});
+const wrapRows     = ref({});
+const wrapCols     = ref({});
+const wrapCells    = ref({});
 
 const activeSwatch    = ref("");
 const activeTextColor = ref("");
@@ -501,6 +506,9 @@ function applyData(d) {
   strikeCols.value   = { ...(d.strikeCols   ?? {}) };
   strikeCells.value  = { ...(d.strikeCells  ?? {}) };
   strikeRows.value   = { ...(d.strikeRows   ?? {}) };
+  wrapCols.value     = { ...(d.wrapCols     ?? {}) };
+  wrapCells.value    = { ...(d.wrapCells    ?? {}) };
+  wrapRows.value     = { ...(d.wrapRows     ?? {}) };
   colWidths.value  = { ...(d.colWidths  ?? {}) };
   rowHeights.value = { ...(d.rowHeights ?? {}) };
   borderColor.value  = d.borderColor  ?? "";
@@ -609,6 +617,12 @@ const activeCellStrike = computed(() => {
   return !!(strikeCols.value[ci] || strikeCells.value[`${ri},${ci}`] || strikeRows.value[ri]);
 });
 
+const activeCellWrap = computed(() => {
+  if (!activeCell.value) return false;
+  const [ri, ci] = activeCell.value;
+  return isWrapCell(ri, ci);
+});
+
 // ─── Formula bar ──────────────────────────────────────────────────────────────
 const formulaBarValue = ref("");
 const formulaPreview  = ref(null);
@@ -679,6 +693,7 @@ function collectData() {
     boldCols: boldCols.value, boldCells: boldCells.value, boldRows: boldRows.value,
     italicCols: italicCols.value, italicCells: italicCells.value, italicRows: italicRows.value,
     strikeCols: strikeCols.value, strikeCells: strikeCells.value, strikeRows: strikeRows.value,
+    wrapCols: wrapCols.value, wrapCells: wrapCells.value, wrapRows: wrapRows.value,
     colWidths: colWidths.value, rowHeights: rowHeights.value,
     borderColor: borderColor.value, borderWidth: borderWidth.value,
     headerBg: headerBg.value, headerText: headerText.value,
@@ -958,9 +973,9 @@ const canMoveColRight = computed(() => activeCell.value !== null && activeCell.v
 // Every dictionary keyed by row or column index, grouped by key format
 // (see spreadsheetMeta.js). Row/column operations remap all of them so styles
 // stay with the data they belong to.
-const ROW_INDEXED  = [tintRows, boldRows, italicRows, strikeRows, rowHeights, fontFamilyRows, fontSizeRows];
-const COL_INDEXED  = [tintCols, boldCols, italicCols, strikeCols, colWidths, checkboxColors, fontFamilyCols, fontSizeCols];
-const CELL_INDEXED = [tintCells, boldCells, italicCells, strikeCells, textColors, fontFamilyCells, fontSizeCells];
+const ROW_INDEXED  = [tintRows, boldRows, italicRows, strikeRows, wrapRows, rowHeights, fontFamilyRows, fontSizeRows];
+const COL_INDEXED  = [tintCols, boldCols, italicCols, strikeCols, wrapCols, colWidths, checkboxColors, fontFamilyCols, fontSizeCols];
+const CELL_INDEXED = [tintCells, boldCells, italicCells, strikeCells, wrapCells, textColors, fontFamilyCells, fontSizeCells];
 
 function remapRows(mapIndex) {
   for (const r of ROW_INDEXED)  r.value = remapAxis(r.value, "row", mapIndex, "row");
@@ -1106,6 +1121,16 @@ function toggleItalic() {
     const key = `${ri},${ci}`;
     const n = { ...italicCells.value }; if (n[key]) delete n[key]; else n[key] = true; italicCells.value = n;
   }
+}
+// Wrap text follows "Apply to" like bold/italic. Header cells (row -1) are
+// always wrapped by the viewer already, so a wrap flag only concerns body cells.
+function toggleWrap() {
+  if (!activeCell.value || activeCell.value[0] < 0) return;
+  const [ri, ci] = activeCell.value;
+  const flip = (r, key) => { const n = { ...r.value }; if (n[key]) delete n[key]; else n[key] = true; r.value = n; };
+  if (tintMode.value === "col") flip(wrapCols, ci);
+  else if (tintMode.value === "row") flip(wrapRows, ri);
+  else flip(wrapCells, `${ri},${ci}`);
 }
 function toggleStrike() {
   if (!activeCell.value) return;
@@ -1299,6 +1324,13 @@ function getTint(ri, ci)      { return tintCells.value[`${ri},${ci}`] ?? tintCol
 function getTextColor(ri, ci) { return textColors.value[`${ri},${ci}`] ?? textColors.value[`col:${ci}`] ?? textColors.value[`row:${ri}`] ?? null; }
 function isBoldCell(ri, ci)   { return !!(boldCols.value[ci] || boldCells.value[`${ri},${ci}`] || boldRows.value[ri]); }
 function isItalicCell(ri, ci) { return !!(italicCols.value[ci] || italicCells.value[`${ri},${ci}`] || italicRows.value[ri]); }
+const wrapBoundCols = computed(() => {
+  const cols = new Set(Object.keys(wrapCols.value).map(Number));
+  if (Object.keys(wrapRows.value).length) for (let ci = 0; ci < numCols.value; ci++) cols.add(ci);
+  for (const key of Object.keys(wrapCells.value)) cols.add(Number(key.split(",")[1]));
+  return cols;
+});
+function isWrapCell(ri, ci)   { return !!(wrapCols.value[ci] || wrapCells.value[`${ri},${ci}`] || wrapRows.value[ri]); }
 function isStrikeCell(ri, ci) { return !!(strikeCols.value[ci] || strikeCells.value[`${ri},${ci}`] || strikeRows.value[ri]); }
 
 function _headerBaseParts(ci) {
@@ -1353,12 +1385,19 @@ function adaptiveTintRgb(ri, ci) {
 function cellStyle(ri, ci) {
   const tint = getTint(ri, ci);
   const parts = [colStyle(ci)];
+  // A column holding wrapped text, without a set width, is held to a readable width.
+  if (wrapBoundCols.value.has(ci) && !colWidths.value[ci]) parts.push("max-width:20rem");
   if (tint) {
     const rgb = adaptiveTintRgb(ri, ci);
     parts.push(rgb ? `--ssheet-tint:${rgb}` : `background:${tint}`);
   }
   if (borderColor.value) parts.push(`border-color:${borderColor.value}; border-width:${borderWidth.value}px;`);
   return parts.join(";");
+}
+// Native tooltip with the full text, only when the cell is actually cut off.
+function titleIfTruncated(e) {
+  const el = e.currentTarget;
+  el.title = el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight ? el.textContent.trim() : "";
 }
 function displayStyle(ri, ci) {
   const style = { textAlign: alignStyle(ci) };
@@ -1367,6 +1406,11 @@ function displayStyle(ri, ci) {
   if (isBoldCell(ri, ci))   style.fontWeight = "600";
   if (isItalicCell(ri, ci)) style.fontStyle  = "italic";
   if (isStrikeCell(ri, ci)) style.textDecoration = "line-through";
+  // With a manual row height the wrapped text is clipped to it instead of growing the row.
+  if (isWrapCell(ri, ci) && rowHeights.value[ri]) {
+    style.maxHeight = rowHeights.value[ri] + "px";
+    style.boxSizing = "border-box"; // the viewer's own styles may set content-box
+  }
   if (textColor) {
     // A text colour set together with a fill is a pair and is shown as picked.
     style.color = tint ? textColor : guardedTextColor(textColor, themeBg.value);
@@ -1555,7 +1599,7 @@ provide("ssheetToolbar", reactive({
   filteredFonts, activeFontFamily, applyFont, clearFont, FONT_SIZES, activeFontSize,
   onFontSizeSelect, clearFontSize, sortByCol, autoFitAllCols, autoFitAllRows, openSizePopup,
   borderColor, borderWidth, headerAlign, headerBg, headerText, headerBorderColor,
-  headerBorderWidth, importCSV, importMarkdown,
+  headerBorderWidth, importCSV, importMarkdown, activeCellWrap, toggleWrap,
 }));
 </script>
 
@@ -1617,6 +1661,7 @@ body.dark .ssheet-notice--err { color:#fca5a5; }
 /* formula cells: no forced italic — color is set via displayStyle() only */
 .ssheet-display--formula { /* color set inline */ }
 .ssheet-display--error   { color:#f87171!important; font-style:normal; }
+.ssheet-display--wrap    { white-space:pre-wrap; overflow-wrap:anywhere; text-overflow:clip; min-width:0; }
 /* Footer */
 .ssheet-footer { padding:0.25rem 0.75rem; background:rgb(var(--theme-surface,241 245 249)/0.5); border-top:1px solid rgb(var(--theme-border,226 232 240)); display:flex; flex-wrap:wrap; align-items:center; gap:0.3rem 0.6rem; flex-shrink:0; }
 .ssheet-footer-lbl  { font-size:0.6rem; font-weight:600; color:rgb(var(--theme-text-muted,100 116 139)); opacity:0.7; user-select:none; }

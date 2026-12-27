@@ -140,6 +140,8 @@
               @click="ctx.setAlign('center')" title="Align column centre" aria-label="Align column centre"><Ico :d="mdiFormatAlignCenter" /></button>
             <button class="ssr-btn ssr-btn--icon" :class="{ 'ssr-btn--on': ctx.colAlign === 'right' }"
               @click="ctx.setAlign('right')" title="Align column right" aria-label="Align column right"><Ico :d="mdiFormatAlignRight" /></button>
+            <button class="ssr-btn ssr-btn--icon" :class="{ 'ssr-btn--on': ctx.activeCellWrap }"
+              @click="ctx.toggleWrap()" title="Wrap text onto several lines (follows Apply to)" aria-label="Wrap text"><Ico :d="mdiFormatTextWrappingWrap" /></button>
           </div>
           <div class="ssr-cap">Alignment</div>
         </div>
@@ -337,7 +339,7 @@ import {
   mdiArrowRight, mdiArrowUp, mdiBorderColor, mdiClose, mdiFileDelimited,
   mdiFormatAlignCenter, mdiFormatAlignLeft, mdiFormatAlignRight, mdiFormatBold,
   mdiFormatColorFill, mdiFormatColorText, mdiFormatItalic,
-  mdiFormatStrikethroughVariant, mdiLanguageMarkdown, mdiRedo,
+  mdiFormatStrikethroughVariant, mdiFormatTextWrappingWrap, mdiLanguageMarkdown, mdiRedo,
   mdiSortAlphabeticalAscending, mdiSortAlphabeticalDescending,
   mdiTableColumnPlusAfter, mdiTableColumnRemove, mdiTableColumnWidth,
   mdiTableRowHeight, mdiTableRowPlusAfter, mdiTableRowRemove, mdiUndo,
@@ -366,10 +368,10 @@ Ico.props = ["d"];
 .ssr-tab--on { background:rgb(var(--theme-background,255 255 255)); color:rgb(var(--theme-brand,248 166 107)); font-weight:600; border-color:rgb(var(--theme-border,226 232 240)); }
 
 .ssr-panel { display:flex; flex-wrap:wrap; align-items:stretch; padding:0.3rem 0.5rem; row-gap:0.3rem; }
-.ssr-group { display:flex; flex-direction:column; justify-content:space-between; padding:0 0.3rem; border-right:1px solid rgb(var(--theme-border,226 232 240)); }
+.ssr-group { display:flex; flex-direction:column; justify-content:space-between; padding:0 0.25rem; border-right:1px solid rgb(var(--theme-border,226 232 240)); }
 .ssr-group:first-child { padding-left:0; }
 .ssr-group:last-child { border-right:none; }
-.ssr-body { display:flex; align-items:center; gap:0.2rem; flex:1; }
+.ssr-body { display:flex; align-items:center; gap:0.15rem; flex:1; }
 .ssr-body--wrap { flex-wrap:wrap; max-width:236px; }
 .ssr-body--wide { max-width:520px; }
 .ssr-body--stack { flex-direction:column; align-items:flex-start; justify-content:center; }
@@ -381,7 +383,7 @@ Ico.props = ["d"];
 .ssr-body--num { align-items:stretch; gap:0.15rem; }
 .ssr-body--num .ssr-field { justify-content:space-between; }
 .ssr-body--num .ssr-lbl { min-width:46px; }
-.ssr-body--num .ssr-sel { flex:1; max-width:6.2rem; }
+.ssr-body--num .ssr-sel { flex:1; max-width:5.4rem; }
 .ssr-seg { display:flex; gap:0; }
 .ssr-seg .ssr-btn { padding:0.15rem 0.4rem; }
 .ssr-seg .ssr-btn { border-radius:0; }
@@ -393,7 +395,7 @@ Ico.props = ["d"];
 .ssr-btn { display:inline-flex; align-items:center; gap:0.3rem; padding:0.15rem 0.5rem; min-height:28px; border-radius:0.3rem; font-size:0.7rem; border:1px solid rgb(var(--theme-border,226 232 240)); background:transparent; color:inherit; cursor:pointer; user-select:none; white-space:nowrap; transition:border-color 0.12s,background 0.12s; }
 .ssr-btn:hover { border-color:rgb(var(--theme-brand,248 166 107)/0.5); background:rgb(var(--theme-brand,248 166 107)/0.07); }
 .ssr-btn--on { border-color:rgb(var(--theme-brand,248 166 107)); background:rgb(var(--theme-brand,248 166 107)/0.13); color:rgb(var(--theme-brand,248 166 107)); position:relative; z-index:1; }
-.ssr-btn--icon { padding:0.15rem; min-width:28px; justify-content:center; }
+.ssr-btn--icon { padding:0.15rem; min-width:26px; justify-content:center; }
 .ssr-btn--x { border-color:transparent; opacity:0.7; }
 .ssr-btn--sm { padding:0.1rem 0.4rem; min-height:24px; font-size:0.65rem; }
 .ssr-btn:disabled { opacity:0.35; cursor:default; pointer-events:none; }
@@ -412,7 +414,7 @@ Ico.props = ["d"];
 .ssr-colorbtn { position:relative; display:inline-flex; align-items:center; gap:0.3rem; padding:0.15rem 0.5rem; min-height:28px; border-radius:0.3rem; font-size:0.7rem; border:1px solid rgb(var(--theme-border,226 232 240)); cursor:pointer; white-space:nowrap; }
 
 .ssr-font-wrap { position:relative; }
-.ssr-font-btn { min-width:5.5rem; max-width:7.5rem; overflow:hidden; text-overflow:ellipsis; justify-content:flex-start; }
+.ssr-font-btn { min-width:5rem; max-width:6.5rem; overflow:hidden; text-overflow:ellipsis; justify-content:flex-start; }
 .ssr-font-panel { position:absolute; top:calc(100% + 3px); left:0; z-index:350; background:rgb(var(--theme-background,255 255 255)); border:1px solid rgb(var(--theme-border,226 232 240)); border-radius:6px; box-shadow:0 4px 18px rgba(0,0,0,0.13); width:200px; display:flex; flex-direction:column; overflow:hidden; }
 .ssr-font-search { margin:0.4rem 0.4rem 0.25rem; padding:0.25rem 0.5rem; border:1px solid rgb(var(--theme-border,226 232 240)); border-radius:4px; font-size:0.7rem; outline:none; background:rgb(var(--theme-background,255 255 255)); color:rgb(var(--theme-text,15 23 42)); }
 .ssr-font-list { overflow-y:auto; max-height:220px; padding:0.15rem 0; }
