@@ -89,6 +89,14 @@ and returns 412 if the note changed; `GET /api/config` returns
   `run-file-chooser` with the system's file chooser (the page's types, then
   "All files"); WebKitGTK's own dialog has no "All files" choice.
 
+- Version 1.23.0: spreadsheet ribbon, readable text colours and wrap text. Client
+  only. `SpreadsheetToolbar.vue` is the ribbon; it gets the sheet's editing state
+  through `provide("ssheetToolbar", ...)` at the end of the `SpreadsheetBlock.vue`
+  script (every control must be listed there). `colorContrast.js` holds the
+  display-time readability guard (stored colours never change). Wrap is stored in
+  `wrapCells` / `wrapCols` / `wrapRows` and remapped with rows and columns like
+  the other style maps. The macOS arm64 job still waits for a runner; re-run the
+  failed job until it is acquired.
 - Version 1.22.1: dark-theme spreadsheet tints (`SpreadsheetBlock.vue` and
   `colorToRgbTriplet` in `markdownSpreadsheet.js` only). The tint stays stored as
   one opaque colour; it is written to `--ssheet-tint` and `body.dark` blends it
