@@ -54,7 +54,13 @@ Flatnotes-Enhanced elevates the original Flatnotes into a powerful, customizable
 
 ---
 
-## 🆕 What's New in v1.23.0
+## 🆕 What's New in v1.24.0
+
+- **Select like in Excel** – Click a cell, a column letter or a row number; Shift+click or drag for a block, several columns or several rows. Fill, colors, bold, italic, font, size, wrap, alignment and number format apply to the whole selection, so the old *Apply to* switch is gone. Ctrl+A selects everything.
+- **Keyboard and clipboard** – Arrow keys, Shift+arrows, Tab and Enter move around; typing replaces a cell; Delete empties the selection; Ctrl+C, Ctrl+X and Ctrl+V copy, cut and paste blocks (also to and from Excel and Google Sheets).
+- **Line breaks in cells** – Press Alt+Enter in a cell or in the formula bar to start a new line.
+
+### v1.23.0
 
 - **Spreadsheet ribbon** – The spreadsheet toolbar is now a ribbon with Home, Rows & Columns, Style and Data tabs, grouped controls with icons and clear labels, and a visible *Apply to: Cell | Column | Row* switch (it starts on Cell). On a phone only the active tab is shown, in one scrollable row.
 - **Readable text colors** – *Auto* in the text-color row removes a text color so the text follows the theme. A text color picked on its own that cannot be read on the current theme is shown in a nearby readable shade; the saved color does not change. A text color chosen together with a fill color is never touched.
@@ -504,11 +510,11 @@ Flatnotes-Enhanced is also available as a **standalone desktop app** for Windows
 
 | System | File |
 |--------|------|
-| Windows 10 and 11 | `Flatnotes_1.23.0_x64-setup.exe` |
-| macOS, Apple Silicon | `Flatnotes_1.23.0_aarch64.dmg` |
-| macOS, Intel | `Flatnotes_1.23.0_x64.dmg` |
-| Linux (Debian/Ubuntu) | `Flatnotes_1.23.0_amd64.deb` |
-| Linux (any distribution) | `Flatnotes_1.23.0_amd64.AppImage` |
+| Windows 10 and 11 | `Flatnotes_1.24.0_x64-setup.exe` |
+| macOS, Apple Silicon | `Flatnotes_1.24.0_aarch64.dmg` |
+| macOS, Intel | `Flatnotes_1.24.0_x64.dmg` |
+| Linux (Debian/Ubuntu) | `Flatnotes_1.24.0_amd64.deb` |
+| Linux (any distribution) | `Flatnotes_1.24.0_amd64.AppImage` |
 
 **First run:** the installers are not code-signed, so your OS asks for approval once:
 - **Windows:** SmartScreen → More info → Run anyway. No admin rights needed.
@@ -531,6 +537,7 @@ Flatnotes-Enhanced is also available as a **standalone desktop app** for Windows
 ## Tags
 
 - `latest` – newest version (multi-arch: `linux/amd64` + `linux/arm64`)
+- `v1.24.0` – Spreadsheet selection (ranges, columns, rows), copy and paste, Alt+Enter line breaks
 - `v1.23.0` – Spreadsheet ribbon, readable text colors, wrap text
 - `v1.22.1` – Dark-theme tint fix for spreadsheets
 - `v1.22.0` – Spreadsheets in notes, table editor, formulas that follow row and column changes

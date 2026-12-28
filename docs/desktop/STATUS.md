@@ -89,6 +89,13 @@ and returns 412 if the note changed; `GET /api/config` returns
   `run-file-chooser` with the system's file chooser (the page's types, then
   "All files"); WebKitGTK's own dialog has no "All files" choice.
 
+- Version 1.24.0: spreadsheet selection model. Client only. `spreadsheetSelection.js`
+  holds the pure range helpers; `SpreadsheetBlock.vue` keeps `activeCell` (the anchor)
+  plus `selKind` ("cells" | "cols" | "rows") and `selFocus` (the moving corner);
+  `selRange` is derived. Styles are written through `writeStyle(STYLE_SLOTS.x, value)`
+  to cell keys, column keys or row keys depending on the kind. The grid wrapper holds
+  keyboard focus when no cell editor is open (`onGridKeydown`, copy/cut/paste events).
+  Cell editors and the formula bar are textareas so Alt+Enter can add line breaks.
 - Version 1.23.0: spreadsheet ribbon, readable text colours and wrap text. Client
   only. `SpreadsheetToolbar.vue` is the ribbon; it gets the sheet's editing state
   through `provide("ssheetToolbar", ...)` at the end of the `SpreadsheetBlock.vue`
