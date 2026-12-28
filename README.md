@@ -64,36 +64,6 @@ Flatnotes-Enhanced elevates the original Flatnotes into a powerful, customizable
 
 - **Spreadsheet tints in dark themes** – Cell, column and row tint colors now blend into dark themes the way callouts do, so text on a tinted cell stays readable. Light themes look the same as before, and your existing notes need no changes.
 
-### v1.22.0
-
-- **Spreadsheets in notes** – Add a spreadsheet to any note with the ▦ button in the editor toolbar. In view mode click **Edit** to type values and formulas (`=SUM(B1:B3)`, `=IF(A1>0,A1,0)`), set column types (number, currency, date, checkbox), colours and fonts, undo and redo, paste a range from Excel or Google Sheets, or import a CSV. Formulas follow their cells when you insert, delete or move rows and columns. The sheet is stored as plain text inside the note. See [docs/spreadsheets.md](docs/spreadsheets.md).
-- **Table editor** – Hover a table in a note and click **Edit table** to add, delete, move and sort rows and columns, set alignment, paste from Excel or Sheets and import a CSV. It edits ordinary Markdown tables, so your notes stay portable.
-- **Safe saving** – Changes made in view mode (checkboxes, spreadsheets, tables) are checked against the saved note. If the note changed in another tab or device you get the "Note changed elsewhere" dialog instead of losing a change.
-
-### v1.21.1
-
-- **Linux desktop: Quit works** – File → Quit was greyed out and Ctrl+Q did nothing. Both work now.
-- **Linux desktop: choose any file to upload** – The file dialog for attachments now has an "All files" choice next to "Image files", like in a browser, so PDFs, documents and other files can be picked from the editor's image button.
-
-### v1.21.0
-
-- **Expanded folders and tags are remembered** – The sidebar keeps the folders and tags you opened across page refreshes, reloads after moving a note, and app restarts, in both the Docker and desktop editions. The state is stored per device; entries for folders and tags that no longer exist are removed.
-- **Consistent note counts** – Templates are no longer counted in "All Notes" or found by search. Settings → Maintenance has a separate **Templates** row, so Notes, Templates, Archive and Trash add up to everything.
-- **Desktop: attachments and links work** – The Preview and Download buttons open the attachment in your system's default app (PDF viewer, image viewer, Office and so on). Links to web pages and email addresses open in your default browser instead of replacing the notes app in the window.
-
-### v1.20.0
-
-- **Notes outside folders in the sidebar** – The folder sidebar now lists notes that are not in any folder, after the folders. If your notes folder has no subfolders (for example after moving from the original Flatnotes), they are listed right away instead of an empty sidebar. System folders (`_trash`, `_archive`, `_templates`) stay hidden. You can drag a note onto this section to take it out of a folder.
-- **Correct "All Notes" count** – The count now includes notes outside folders and notes in folders that also have subfolders, which were left out before.
-- **Faster page loads** – Requests that arrive together now share one index refresh instead of waiting for each other (six parallel requests dropped from 1.6 s to 0.5 s with 500 notes). This helps the desktop and Docker editions.
-
-### v1.19.0
-
-- **Desktop edition (pre-release)** – Flatnotes-Enhanced now runs as a standalone app on **Windows, macOS (Apple Silicon and Intel) and Linux**, with no Docker or server required. Pick any notes folder, including a mapped drive or NAS share. Notes stay plain Markdown files; the app works offline and sends nothing anywhere.
-  - Download the installers from the [releases page](https://github.com/BobWs/flatnotes-enhanced/releases) — installers are unsigned, so your OS will ask for approval once. See [docs/desktop/INSTALL.md](docs/desktop/INSTALL.md).
-  - New: conflict protection (saving a note that changed elsewhere offers reload/overwrite), atomic writes with antivirus-safe retry, window state memory, and a notice when notes are hidden by filename.
-- **Docker edition** – Shares the same 1.19.0 code. The search index moved to `.flatnotes/index/`, fixing an issue where rebuilding the index could delete `flatnotes.db`, backups and brand assets. Old index files left in `.flatnotes/` are unused and can be deleted.
-
 - View [full changelog](https://github.com/BobWs/flatnotes-enhanced/releases) latest version
 - See the [Changelog](CHANGELOG.md) file for complete version history.
 
