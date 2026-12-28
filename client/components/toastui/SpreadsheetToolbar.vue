@@ -23,18 +23,11 @@
       <!-- ══ Home ═══════════════════════════════════════════════════════════ -->
       <template v-if="tab === 'home'">
 
-        <div class="ssr-group">
+        <div class="ssr-group ssr-group--sel">
           <div class="ssr-body">
-            <div class="ssr-seg" role="group" aria-label="Apply to">
-              <button class="ssr-btn" :class="{ 'ssr-btn--on': ctx.tintMode === 'cell' }" @click="ctx.tintMode = 'cell'"
-                title="Fill, text colour, bold, italic, strikethrough and font apply to the selected cell">Cell</button>
-              <button class="ssr-btn" :class="{ 'ssr-btn--on': ctx.tintMode === 'col' }" @click="ctx.tintMode = 'col'"
-                title="… apply to the whole column of the selected cell">Column</button>
-              <button class="ssr-btn" :class="{ 'ssr-btn--on': ctx.tintMode === 'row' }" @click="ctx.tintMode = 'row'"
-                title="… apply to the whole row of the selected cell">Row</button>
-            </div>
+            <span class="ssr-sel-label" aria-live="polite" title="Tools below apply to the selection. Click cells, column letters or row numbers; Shift+click or drag for a range.">{{ ctx.selectionLabel || '—' }}</span>
           </div>
-          <div class="ssr-cap">Apply to</div>
+          <div class="ssr-cap">Selection</div>
         </div>
 
         <div class="ssr-group">
@@ -128,6 +121,21 @@
               <button class="ssr-btn ssr-btn--sm" @click="ctx.clearTextColor()"
                 title="Auto: remove the text colour so the text follows the theme">Auto</button>
             </div>
+            <div v-if="ctx.colType === 'checkbox'" class="ssr-line">
+              <span class="ssr-lbl">Box</span>
+              <button
+                v-for="sw in ctx.CHECKBOX_SWATCHES" :key="'cb' + sw.c"
+                class="ssr-swatch"
+                :style="{ background: sw.c, boxShadow: ctx.activeCheckboxColor === sw.c ? '0 0 0 2px #fff,0 0 0 3.5px ' + sw.c : 'none' }"
+                :title="'Checkbox colour: ' + sw.l" :aria-label="'Checkbox ' + sw.l"
+                @click="ctx.applyCheckboxColor(sw.c)"
+              ></button>
+              <label class="ssr-chip" title="Custom checkbox colour">
+                <span>+</span>
+                <input type="color" class="ssr-chip-input" aria-label="Custom checkbox colour" @change="ctx.applyCheckboxColor($event.target.value)" />
+              </label>
+              <button class="ssr-btn ssr-btn--sm" @click="ctx.clearCheckboxColor()" title="Reset checkbox colour">Reset</button>
+            </div>
           </div>
           <div class="ssr-cap">Colour</div>
         </div>
@@ -141,7 +149,7 @@
             <button class="ssr-btn ssr-btn--icon" :class="{ 'ssr-btn--on': ctx.colAlign === 'right' }"
               @click="ctx.setAlign('right')" title="Align column right" aria-label="Align column right"><Ico :d="mdiFormatAlignRight" /></button>
             <button class="ssr-btn ssr-btn--icon" :class="{ 'ssr-btn--on': ctx.activeCellWrap }"
-              @click="ctx.toggleWrap()" title="Wrap text onto several lines (follows Apply to)" aria-label="Wrap text"><Ico :d="mdiFormatTextWrappingWrap" /></button>
+              @click="ctx.toggleWrap()" title="Wrap text onto several lines" aria-label="Wrap text"><Ico :d="mdiFormatTextWrappingWrap" /></button>
           </div>
           <div class="ssr-cap">Alignment</div>
         </div>
@@ -188,24 +196,6 @@
           <div class="ssr-cap">Number</div>
         </div>
 
-        <!-- Only for checkbox columns -->
-        <div v-if="ctx.colType === 'checkbox'" class="ssr-group">
-          <div class="ssr-body">
-            <button
-              v-for="sw in ctx.CHECKBOX_SWATCHES" :key="'cb' + sw.c"
-              class="ssr-swatch"
-              :style="{ background: sw.c, boxShadow: ctx.activeCheckboxColor === sw.c ? '0 0 0 2px #fff,0 0 0 3.5px ' + sw.c : 'none' }"
-              :title="sw.l" :aria-label="'Checkbox ' + sw.l"
-              @click="ctx.applyCheckboxColor(sw.c)"
-            ></button>
-            <label class="ssr-chip" title="Custom checkbox colour">
-              <span>+</span>
-              <input type="color" class="ssr-chip-input" aria-label="Custom checkbox colour" @change="ctx.applyCheckboxColor($event.target.value)" />
-            </label>
-            <button class="ssr-btn ssr-btn--sm" @click="ctx.clearCheckboxColor()" title="Reset checkbox colour">Reset</button>
-          </div>
-          <div class="ssr-cap">Checkbox colour</div>
-        </div>
       </template>
 
       <!-- ══ Rows & Columns ═════════════════════════════════════════════════ -->
@@ -384,12 +374,7 @@ Ico.props = ["d"];
 .ssr-body--num .ssr-field { justify-content:space-between; }
 .ssr-body--num .ssr-lbl { min-width:46px; }
 .ssr-body--num .ssr-sel { flex:1; max-width:5.4rem; }
-.ssr-seg { display:flex; gap:0; }
-.ssr-seg .ssr-btn { padding:0.15rem 0.4rem; }
-.ssr-seg .ssr-btn { border-radius:0; }
-.ssr-seg .ssr-btn:first-child { border-radius:0.3rem 0 0 0.3rem; }
-.ssr-seg .ssr-btn:last-child { border-radius:0 0.3rem 0.3rem 0; }
-.ssr-seg .ssr-btn + .ssr-btn { margin-left:-1px; }
+.ssr-sel-label { min-width:3.2rem; padding:0.15rem 0.5rem; text-align:center; font-family:monospace; font-size:0.78rem; font-weight:700; color:rgb(var(--theme-brand,248 166 107)); border:1px solid rgb(var(--theme-brand,248 166 107)/0.5); border-radius:0.3rem; white-space:nowrap; }
 
 .ssr-ico { width:16px; height:16px; fill:currentColor; flex-shrink:0; }
 .ssr-btn { display:inline-flex; align-items:center; gap:0.3rem; padding:0.15rem 0.5rem; min-height:28px; border-radius:0.3rem; font-size:0.7rem; border:1px solid rgb(var(--theme-border,226 232 240)); background:transparent; color:inherit; cursor:pointer; user-select:none; white-space:nowrap; transition:border-color 0.12s,background 0.12s; }
