@@ -38,10 +38,24 @@ note. Save the note, then click **Edit** on the sheet in view mode.
   Markdown table. Importing replaces the sheet's content and styles; use Undo to go back.
 - Column types: text, number, checkbox, emoji, currency (USD, EUR, GBP, JPY),
   dates (several formats). Columns can be aligned and given a number of decimals.
+- **Selecting:** click a cell to select it; click a column letter or a row number to
+  select the whole column or row; Shift+click or drag for a block of cells, several
+  columns or several rows; the corner square (or Ctrl+A) selects everything. The ribbon's
+  *Selection* box shows what is selected (`B2:C4`, `Column B`, `Rows 2–3`, `All`).
+  Fill, text colour, bold, italic, strikethrough, font, size, wrap, alignment, format and
+  decimals all apply to the selection. A selected column or row is stored as one
+  column/row style (new rows and columns inherit it); a block of cells is stored cell by
+  cell.
+- **Keyboard:** arrows move, Shift+arrows extend the selection, Tab / Shift+Tab move
+  sideways, Enter or F2 edits the cell (Enter in the editor moves down), typing
+  replaces the cell's content, Delete or Backspace empties the selection, Esc stops
+  editing. Ctrl+C / Ctrl+X / Ctrl+V copy, cut and paste the selection as tab-separated
+  text (works with Excel and Google Sheets); one value pasted over a block fills the block.
+  Alt+arrows move the row or column. **Alt+Enter** adds a line break inside a cell, or in
+  the formula bar (the cell is switched to wrapped display so the break shows).
 - The toolbar is a ribbon with four tabs: Home (font, colours, alignment, number
-  format), Rows & Columns, Style (borders, header row) and Data (sort, import).
-  **Apply to: Cell | Column | Row** on the Home tab decides what fill, text colour,
-  bold, italic, strikethrough, font, size and wrap act on; it starts on Cell.
+  format), Rows & Columns, Style (borders, header row) and Data (sort, import). Delete
+  row / Delete column remove every selected row / column.
 - Cells, rows and columns can be tinted, bold, italic, struck through, coloured, and
   given a font and size. In dark themes tints are blended into the background so text
   stays readable; a cell that also has its own text colour keeps the solid tint.

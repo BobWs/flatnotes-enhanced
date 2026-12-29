@@ -89,14 +89,21 @@ and returns 412 if the note changed; `GET /api/config` returns
   `run-file-chooser` with the system's file chooser (the page's types, then
   "All files"); WebKitGTK's own dialog has no "All files" choice.
 
+- Version 1.24.0: spreadsheet selection model. Client only. `spreadsheetSelection.js`
+  holds the pure range helpers; `SpreadsheetBlock.vue` keeps `activeCell` (the anchor)
+  plus `selKind` ("cells" | "cols" | "rows") and `selFocus` (the moving corner);
+  `selRange` is derived. Styles are written through `writeStyle(STYLE_SLOTS.x, value)`
+  to cell keys, column keys or row keys depending on the kind. The grid wrapper holds
+  keyboard focus when no cell editor is open (`onGridKeydown`, copy/cut/paste events).
+  Cell editors and the formula bar are textareas so Alt+Enter can add line breaks.
 - Version 1.23.0: spreadsheet ribbon, readable text colours and wrap text. Client
   only. `SpreadsheetToolbar.vue` is the ribbon; it gets the sheet's editing state
   through `provide("ssheetToolbar", ...)` at the end of the `SpreadsheetBlock.vue`
   script (every control must be listed there). `colorContrast.js` holds the
   display-time readability guard (stored colours never change). Wrap is stored in
   `wrapCells` / `wrapCols` / `wrapRows` and remapped with rows and columns like
-  the other style maps. The macOS arm64 job still waits for a runner; re-run the
-  failed job until it is acquired.
+  the other style maps. (The macOS arm64 build was switched off after that
+  release, see "Temporary: macOS arm64 is switched off" below.)
 - Version 1.22.1: dark-theme spreadsheet tints (`SpreadsheetBlock.vue` and
   `colorToRgbTriplet` in `markdownSpreadsheet.js` only). The tint stays stored as
   one opaque colour; it is written to `--ssheet-tint` and `body.dark` blends it
@@ -153,26 +160,37 @@ and returns 412 if the note changed; `GET /api/config` returns
    `Cargo.toml`; `tauri.conf.json` has no version of its own.
 2. Push a tag `desktop-v<version>`. The workflow fails early if the tag and
    the two versions differ, then creates a draft GitHub release with the
-   installers once all four builds pass.
+   installers once all builds pass (three while macOS arm64 is switched off).
 3. Check the installers, then publish the draft by hand.
 
-### Temporary: macOS arm64 is skipped on pull requests
+### Temporary: macOS arm64 is switched off
 
-GitHub's macOS arm64 runners are often unavailable ("The job was not acquired
-by Runner of type hosted"), which kept pull requests from merging although
-nothing was wrong with the code. So the `plan` job in
-`.github/workflows/desktop.yml` builds the matrix for `build` and leaves the
-`macos-arm64` entry out on pull requests. (A job-level `if:` cannot do this:
-it cannot read the matrix, and GitHub then rejects the whole file.)
+GitHub's macOS arm64 runners were unavailable for days ("The job was not acquired
+by Runner of type hosted ... capacity constraints"): 11 re-runs failed on top of
+earlier attempts, a manual run on `macos-15` failed four times, and `macos-14` is
+deprecated. Because `release` needs every `build` job, one stuck job blocked the
+whole draft release and the Desktop edition fell behind the Docker edition
+(desktop 1.22.0 vs 1.23.0). So the `macos-arm64` entry is no longer built by default.
 
-- Pull requests run linux, windows and macos-intel. Tags and manual starts run
-  all four.
-- The gate is unchanged where it matters: `release` needs `build`, so on a tag
-  the draft release is only created when macOS arm64 succeeded. If its runner
-  is unavailable, re-run the failed job until it is acquired.
-- This is a workaround for the current capacity shortage, not a permanent
-  change. Revisit it when GitHub's capacity is stable and delete the `select` in
-  the `plan` job.
+- The `plan` job in `.github/workflows/desktop.yml` builds the matrix. The
+  `select` at the end of its jq program drops `macos-arm64` unless the manual
+  input `include_macos_arm64` is true. Tags and pull requests therefore run
+  linux, windows and macos-intel, and the draft release no longer waits for arm64.
+  (A job-level `if:` cannot do this: it cannot read the matrix, and GitHub then
+  rejects the whole file.)
+- To check whether capacity is back: Actions > Desktop > Run workflow, tick
+  `include_macos_arm64` (the runner can be changed to `macos-14`). This builds and
+  uploads the arm64 installer as a workflow artifact; it does not create a release.
+- To bring it back for good: delete the `select` line in the `plan` job (and the
+  `include_macos_arm64` input), then run a tag build. Restore the Apple Silicon row
+  in the README download table and the macOS note in `docs/desktop/INSTALL.md`.
+- User-facing text about this lives in the README (Desktop Edition note and the
+  v1.24.0 What's New bullet), `docs/desktop/INSTALL.md` and the CHANGELOG. The last
+  `aarch64` installer is in `desktop-v1.22.0`. Intel installers (`x64`) should run on
+  Apple Silicon through Rosetta 2; this has not been tested here.
+- Until it is back, CI no longer checks the aarch64 build at all. The Apple Silicon
+  ad-hoc signature check (see the code signing section) only runs when the manual input
+  is used.
 
 ## Known issues to schedule
 

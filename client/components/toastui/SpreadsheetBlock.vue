@@ -30,16 +30,19 @@
     <div v-if="isEditing" class="ssheet-fbar">
       <div class="ssheet-fbar-ref">{{ activeCellRef || '—' }}</div>
       <span class="ssheet-fbar-fx">fx</span>
-      <input
+      <textarea
+        ref="barEl"
         v-model="formulaBarValue"
+        rows="1"
         class="ssheet-fbar-input"
         :class="{ 'ssheet-fbar-input--formula': formulaBarValue.startsWith('=') }"
         placeholder="=formula, or wide: C$=A$+B$ / 3$=1$+2$"
-        @keydown.enter.prevent="applyFormulaBar"
+        @keydown.alt.enter.prevent="barLineBreak"
+        @keydown.enter.exact.prevent="applyFormulaBar"
         @keydown.tab.prevent="applyFormulaBar"
         @keydown.esc.prevent="cancelFormulaBar"
         @input="updateFormulaPreview"
-      />
+      ></textarea>
       <span v-if="formulaPreview !== null" class="ssheet-fbar-preview"
         :class="{ 'ssheet-fbar-preview--err': isErrPreview }"
       >= {{ formulaPreview }}</span>
@@ -133,19 +136,28 @@
     </div>
 
     <!-- ══ Grid ═══════════════════════════════════════════════════════════════ -->
-    <div class="ssheet-grid-wrap">
+    <div
+      ref="gridEl"
+      class="ssheet-grid-wrap"
+      :tabindex="isEditing ? 0 : undefined"
+      @keydown="onGridKeydown"
+      @copy="onGridCopy"
+      @cut="onGridCut"
+      @paste="onGridPaste"
+    >
       <table class="ssheet-table">
         <thead>
           <!-- Column letter row: ONLY shown in edit mode for formula references -->
           <tr v-if="isEditing">
-            <th class="ssheet-corner"></th>
+            <th class="ssheet-corner" title="Select all" @mousedown.prevent="selectAll"></th>
             <th
               v-for="(_, ci) in eHead"
               :key="'cl-'+ci"
               class="ssheet-col-letter"
-              :class="{ 'ssheet-col-letter--active': activeCell && activeCell[1] === ci }"
+              :class="{ 'ssheet-col-letter--active': colSelected(ci) }"
               :style="colStyle(ci)"
-              @click="selectCol(ci)"
+              @mousedown="onColMouseDown($event, ci)"
+              @mouseenter="onColMouseEnter(ci)"
             >{{ colLetter(ci) }}<span v-if="colTypeIcon(ci)" class="ssheet-type-icon">{{ colTypeIcon(ci) }}</span></th>
           </tr>
 
@@ -156,9 +168,12 @@
             <td
               v-for="(_, ci) in eHead" :key="'hc-'+ci"
               class="ssheet-head-cell"
-              :class="{ 'ssheet-head-cell--active': isEditing && activeCell && activeCell[0] === -1 && activeCell[1] === ci }"
+              :class="[{ 'ssheet-head-cell--active': isEditing && activeCell && activeCell[0] === -1 && activeCell[1] === ci }, selClasses(-1, ci)]"
               :style="isEditing ? headStyle(ci) : viewHeadStyle(ci)"
-              @click="isEditing && selectCell(-1, ci)"
+              :data-r="-1" :data-c="ci"
+              @mousedown="isEditing && onHeadMouseDown($event, ci)"
+              @mouseenter="onCellMouseEnter(-1, ci)"
+              @click="isEditing && !$event.shiftKey && selectCell(-1, ci)"
             >
               <!-- Editable input in edit mode -->
               <input
@@ -191,20 +206,23 @@
             <!-- Row number gutter: only visible in edit mode -->
             <td v-if="isEditing"
               class="ssheet-gutter"
-              :class="{ 'ssheet-gutter--active': activeCell && activeCell[0] === ri }"
+              :class="{ 'ssheet-gutter--active': rowSelected(ri) }"
               :style="gutterStyle(ri)"
-              @click="selectRow(ri)"
+              @mousedown="onRowMouseDown($event, ri)"
+              @mouseenter="onRowMouseEnter(ri)"
             >{{ ri + 1 }}</td>
             <td
               v-for="(_, ci) in row" :key="'c-'+ri+'-'+ci"
               class="ssheet-cell"
-              :class="{
+              :class="[{
                 'ssheet-cell--active': isEditing && activeCell && activeCell[0] === ri && activeCell[1] === ci,
                 'ssheet-cell--cross':  isEditing && isCross(ri, ci),
                 'ssheet-cell--tint':   !!adaptiveTintRgb(ri, ci),
-              }"
+              }, selClasses(ri, ci)]"
               :style="cellStyle(ri, ci)"
-              @click="isEditing && clickCell(ri, ci)"
+              :data-r="ri" :data-c="ci"
+              @mousedown="onCellMouseDown($event, ri, ci)"
+              @mouseenter="onCellMouseEnter(ri, ci)"
               @dblclick="isEditing && beginEdit(ri, ci)"
             >
               <!-- Checkbox edit -->
@@ -213,7 +231,7 @@
                   class="ssheet-cb-box"
                   :class="{ 'ssheet-cb-box--checked': isCellChecked(ri, ci) }"
                   :style="cbBoxStyle(ci, isCellChecked(ri, ci))"
-                  @click.stop="toggleCheckboxDirect(ri, ci)"
+                  @click.stop="selectCell(ri, ci); toggleCheckboxDirect(ri, ci)"
                   title="Click to toggle"
                 >
                   <svg v-if="isCellChecked(ri, ci)" class="ssheet-cb-check" viewBox="0 0 12 12" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -223,16 +241,17 @@
               </div>
               <!-- Emoji edit -->
               <div v-else-if="isEditing && eTypes[ci] === 'emoji'" class="ssheet-emoji-cell"
-                @click.stop="openEmojiPicker(ri, ci)">
+                @click.stop="selectCell(ri, ci); openEmojiPicker(ri, ci)">
                 <span class="ssheet-emoji-display">{{ eCells[ri][ci] || '＋' }}</span>
                 <button v-if="eCells[ri][ci]" class="ssheet-emoji-clear" @click.stop="clearEmoji(ri, ci)" title="Remove emoji">✕</button>
               </div>
               <!-- Regular edit input -->
-              <input
+              <textarea
                 v-else-if="isEditing && editingCell && editingCell[0] === ri && editingCell[1] === ci"
                 :ref="el => setCellRef(el, ri, ci)"
                 :value="eCells[ri][ci]"
-                class="ssheet-input"
+                rows="1"
+                class="ssheet-input ssheet-input--area"
                 :class="{ 'ssheet-input--formula': isFormula(ri, ci) }"
                 :style="{ textAlign: alignStyle(ci) }"
                 @input="onCellInput($event, ri, ci)"
@@ -240,7 +259,7 @@
                 @change="onCellChange($event, ri, ci)"
                 @blur="commitCellEdit(ri, ci)"
                 @keydown="handleKey($event, ri, ci)"
-              />
+              ></textarea>
               <!-- Checkbox view (read-only — same styled box as edit mode) -->
               <div v-else-if="eTypes[ci] === 'checkbox'" class="ssheet-checkbox-cell">
                 <span
@@ -285,7 +304,7 @@
           :title="exampleTooltip(ex)"
           @click="insertExample(ex)"
         >{{ ex }}</span>
-        <span class="ssheet-footer-hint">· F2/dblclick edit · Tab navigate · Enter confirm</span>
+        <span class="ssheet-footer-hint">· Click to select, Shift+click or drag for a range · Type, F2 or double-click to edit · Alt+Enter new line</span>
       </template>
       <template v-else>
         <span class="ssheet-footer-hint">
@@ -312,6 +331,10 @@ import {
   parseCSV, parseDelimited, parseMarkdownTableImport,
 } from "./spreadsheetFormat.js";
 import { blend, parseTriplet, readableTextColor, textColorForBackground } from "./colorContrast.js";
+import {
+  cellRange, colRange, rowRange, inRange, isMulti, rangeTargets, rangeCols, rangeBodyRows,
+  rangeLabel, rangeToTsv, moveCorner,
+} from "./spreadsheetSelection.js";
 import { remapAxis, insertAt, removeAt, swapIndices, permute } from "./spreadsheetMeta.js";
 import { axisDelete, axisFollowOwnRow, axisInsert, axisSwap, rewriteSheetFormulas } from "./spreadsheetRefs.js";
 
@@ -386,6 +409,14 @@ const isEditing   = ref(false);
 const activeCell  = ref(null);
 const editingCell = ref(null);
 const cellRefs    = {};
+const gridEl      = ref(null);
+// The selection is the active cell (where it started) plus the corner that
+// moves with Shift+click / Shift+arrows. `selKind` records how it was made:
+// "cells", whole "cols" (column letters) or whole "rows" (row numbers).
+const selKind     = ref("cells");
+const selFocus    = ref(null);
+// Moving the active cell by any other route collapses the selection to it.
+watch(activeCell, () => { selKind.value = "cells"; selFocus.value = null; }, { flush: "sync" });
 
 const eHead  = ref([]);
 const eCells = ref([]);
@@ -432,7 +463,6 @@ const wrapCells    = ref({});
 
 const activeSwatch    = ref("");
 const activeTextColor = ref("");
-const tintMode        = ref("cell"); // "cell" | "col" | "row"
 
 // Checkbox colors: { ci: hex }
 const checkboxColors    = ref({});
@@ -455,20 +485,31 @@ const filteredFonts = computed(() => {
   return q ? FONT_LIST.filter(f => f.toLowerCase().includes(q)) : FONT_LIST;
 });
 // Active font/size for the current selection (drives toolbar display)
-const activeFontFamily = computed(() => {
-  if (!activeCell.value) return "";
-  const [ri, ci] = activeCell.value;
-  if (tintMode.value === "col")  return fontFamilyCols.value[ci]  ?? "";
-  if (tintMode.value === "row")  return fontFamilyRows.value[ri]  ?? "";
-  return fontFamilyCells.value[`${ri},${ci}`] ?? fontFamilyCols.value[ci] ?? fontFamilyRows.value[ri] ?? "";
-});
-const activeFontSize = computed(() => {
-  if (!activeCell.value) return "";
-  const [ri, ci] = activeCell.value;
-  if (tintMode.value === "col")  return fontSizeCols.value[ci]  ?? "";
-  if (tintMode.value === "row")  return fontSizeRows.value[ri]  ?? "";
-  return fontSizeCells.value[`${ri},${ci}`] ?? fontSizeCols.value[ci] ?? fontSizeRows.value[ri] ?? "";
-});
+const activeFontFamily = computed(() => (activeCell.value ? getFont(...activeCell.value) : ""));
+const activeFontSize   = computed(() => (activeCell.value ? getFontSize(...activeCell.value) : ""));
+
+// Style maps by target: [cells, columns, rows]. Each entry is [ref, keyFn]; the
+// text colours share one map whose column/row keys carry a prefix.
+const plainSlot = (r) => [r, (k) => k];
+const STYLE_SLOTS = {
+  tint:       [plainSlot(tintCells), plainSlot(tintCols), plainSlot(tintRows)],
+  textColor:  [[textColors, (k) => k], [textColors, (k) => `col:${k}`], [textColors, (k) => `row:${k}`]],
+  bold:       [plainSlot(boldCells), plainSlot(boldCols), plainSlot(boldRows)],
+  italic:     [plainSlot(italicCells), plainSlot(italicCols), plainSlot(italicRows)],
+  strike:     [plainSlot(strikeCells), plainSlot(strikeCols), plainSlot(strikeRows)],
+  wrap:       [plainSlot(wrapCells), plainSlot(wrapCols), plainSlot(wrapRows)],
+  fontFamily: [plainSlot(fontFamilyCells), plainSlot(fontFamilyCols), plainSlot(fontFamilyRows)],
+  fontSize:   [plainSlot(fontSizeCells), plainSlot(fontSizeCols), plainSlot(fontSizeRows)],
+};
+// Write `value` (undefined = remove) for everything the selection covers.
+function writeStyle(slots, value, range = selRange.value) {
+  if (!range) return;
+  const t = rangeTargets(range);
+  const [[map, keyOf], keys] = t.kind === "cols" ? [slots[1], t.cols] : t.kind === "rows" ? [slots[2], t.rows] : [slots[0], t.cells];
+  const next = { ...map.value };
+  for (const k of keys) { if (value === undefined) delete next[keyOf(k)]; else next[keyOf(k)] = value; }
+  map.value = next;
+}
 
 // Emoji picker state
 const showEmojiPicker   = ref(false);
@@ -598,6 +639,15 @@ const activeCellRef = computed(() => {
   const [ri, ci] = activeCell.value;
   return ri === -1 ? `${colLetter(ci)}H` : `${colLetter(ci)}${ri + 1}`;
 });
+const selRange = computed(() => {
+  if (!activeCell.value) return null;
+  const [ar, ac] = activeCell.value;
+  const f = selFocus.value;
+  if (selKind.value === "cols") return colRange(ac, f ? f[1] : ac, numRows.value);
+  if (selKind.value === "rows") return rowRange(ar, f ? f[0] : ar, numCols.value);
+  return cellRange([ar, ac], f ?? [ar, ac]);
+});
+const selectionLabel = computed(() => rangeLabel(selRange.value, colLetter, numCols.value));
 const colAlign    = computed(() => activeCell.value ? (eAlign.value[activeCell.value[1]] ?? null) : null);
 const colType     = computed(() => activeCell.value ? (eTypes.value[activeCell.value[1]] ?? "text") : "text");
 const colDecimals = computed(() => activeCell.value ? (eDecs.value[activeCell.value[1]] ?? -1) : -1);
@@ -661,10 +711,20 @@ function applyFormulaBar() {
       return;
     }
     ensureRow(ri); eCells.value[ri][ci] = formulaBarValue.value;
+    if (formulaBarValue.value.includes("\n")) wrapForLineBreaks(ri, ci);
   }
   commitCellEdit(ri, ci);
   updateFormulaPreview();
 }
+// Alt+Enter in the formula bar adds a line break (body cells only).
+function barLineBreak(e) {
+  if (!activeCell.value || activeCell.value[0] < 0) return;
+  const el = e.target, start = el.selectionStart, end = el.selectionEnd;
+  formulaBarValue.value = `${el.value.slice(0, start)}\n${el.value.slice(end)}`;
+  nextTick(() => el.setSelectionRange(start + 1, start + 1));
+}
+watch(formulaBarValue, () => nextTick(() => { if (barEl.value) autosize(barEl.value); }));
+const barEl = ref(null);
 function cancelFormulaBar() {
   if (!activeCell.value) return;
   const [ri, ci] = activeCell.value;
@@ -791,41 +851,130 @@ async function commitSave() {
 
 // ─── Cell refs / focus ────────────────────────────────────────────────────────
 function setCellRef(el, ri, ci) { if (el) cellRefs[`${ri},${ci}`] = el; else delete cellRefs[`${ri},${ci}`]; }
-function focusCell(ri, ci)      { nextTick(() => cellRefs[`${ri},${ci}`]?.focus()); }
+function focusCell(ri, ci) {
+  nextTick(() => {
+    (cellRefs[`${ri},${ci}`] ?? gridEl.value)?.focus({ preventScroll: true });
+    scrollToCell(ri, ci);
+  });
+}
+function focusGrid() { nextTick(() => gridEl.value?.focus({ preventScroll: true })); }
+function scrollToCell(ri, ci) {
+  gridEl.value?.querySelector(`td[data-r="${ri}"][data-c="${ci}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+// Puts the caret at the end of the cell editor and sizes it to its text.
+function focusEditor(ri, ci) {
+  nextTick(() => {
+    const el = cellRefs[`${ri},${ci}`];
+    if (!el) return;
+    el.focus({ preventScroll: true });
+    autosize(el);
+    el.setSelectionRange?.(el.value.length, el.value.length);
+  });
+}
+function autosize(el) {
+  el.style.height = "auto";
+  el.style.height = `${el.scrollHeight}px`;
+}
 
 // ─── Cell selection ───────────────────────────────────────────────────────────
 function selectCell(ri, ci) { editingCell.value = null; activeCell.value = [ri, ci]; }
-// Single-click: immediately enter edit mode for plain cells;
-// for formula cells just select (dblclick or F2 required to edit).
-function clickCell(ri, ci) {
-  activeCell.value = [ri, ci];
-  const colType = eTypes.value[ci] ?? "text";
-  if (colType === "checkbox") {
-    // Checkbox toggled via its own <input type="checkbox">; just select cell
-    editingCell.value = null;
-  } else if (colType === "emoji") {
-    // Emoji open picker on single click (handled by cell div click)
-    editingCell.value = null;
-  } else if (isFormula(ri, ci)) {
-    // Formula cell — show result, require dblclick/F2 to edit
-    editingCell.value = null;
-  } else {
-    // Plain cell — enter edit mode immediately on single click
-    editingCell.value = [ri, ci];
-    nextTick(() => cellRefs[`${ri},${ci}`]?.focus());
+// A click only selects; double-click, F2, Enter or typing starts editing.
+
+function selectRow(ri, extend = false) {
+  if (extend && selKind.value === "rows" && activeCell.value) { selFocus.value = [ri, 0]; }
+  else { selectCell(ri, 0); selKind.value = "rows"; }
+  focusGrid();
+}
+function selectCol(ci, extend = false) {
+  if (extend && selKind.value === "cols" && activeCell.value) { selFocus.value = [-1, ci]; }
+  else { selectCell(-1, ci); selKind.value = "cols"; }
+  focusGrid();
+}
+function selectAll() {
+  selectCell(-1, 0);
+  selKind.value = "cols";
+  selFocus.value = [-1, numCols.value - 1];
+  focusGrid();
+}
+// Shift+click / Shift+arrows: grow the selection from the active cell to (ri, ci).
+function extendTo(ri, ci) {
+  if (selKind.value !== "cells") selKind.value = "cells";
+  selFocus.value = [ri, ci];
+}
+function extendSelection(dr, dc) {
+  if (!activeCell.value) return;
+  const corner = moveCorner(null, selFocus.value ?? activeCell.value, selKind.value, dr, dc, numRows.value, numCols.value);
+  selFocus.value = corner;
+  scrollToCell(corner[0], corner[1]);
+}
+
+// Mouse: press selects, dragging or Shift+click extends; the same for column
+// letters and row numbers.
+let dragMode = null;
+function onCellMouseDown(e, ri, ci) {
+  // Inputs keep the caret; checkbox boxes and emoji cells select in their own click handler.
+  if (!isEditing.value || e.button !== 0 || e.target.closest?.("input, textarea, .ssheet-cb-box, .ssheet-emoji-cell")) return;
+  e.preventDefault();
+  if (e.shiftKey && activeCell.value) extendTo(ri, ci); else selectCell(ri, ci);
+  dragMode = "cells";
+  focusGrid();
+  // On touch screens there is no double-click and no keyboard to type with,
+  // so a tap on a plain cell opens it for editing (as it always did).
+  if (!e.shiftKey && window.matchMedia?.("(pointer: coarse)").matches && isPlainCell(ri, ci)) {
+    dragMode = null;
+    beginEdit(ri, ci);
   }
 }
-function selectRow(ri)      { selectCell(ri, 0);  focusCell(ri, 0); }
-function selectCol(ci)      { selectCell(-1, ci); focusCell(-1, ci); }
+const isPlainCell = (ri, ci) => !["checkbox", "emoji"].includes(eTypes.value[ci] ?? "text") && !isFormula(ri, ci);
+function onCellMouseEnter(ri, ci) {
+  if (dragMode === "cells" && activeCell.value) selFocus.value = [ri, ci];
+}
+// Shift+click on a header cell extends the selection; a plain click lets the
+// header's own text field take the caret.
+function onHeadMouseDown(e, ci) {
+  if (e.button !== 0) return;
+  if (e.shiftKey && activeCell.value) { e.preventDefault(); extendTo(-1, ci); focusGrid(); }
+  else dragMode = "cells";
+}
+function onColMouseDown(e, ci) {
+  if (e.button !== 0) return;
+  e.preventDefault();
+  selectCol(ci, e.shiftKey);
+  dragMode = "cols";
+}
+function onColMouseEnter(ci) { if (dragMode === "cols") selFocus.value = [-1, ci]; }
+function onRowMouseDown(e, ri) {
+  if (e.button !== 0) return;
+  e.preventDefault();
+  selectRow(ri, e.shiftKey);
+  dragMode = "rows";
+}
+function onRowMouseEnter(ri) { if (dragMode === "rows") selFocus.value = [ri, 0]; }
+function endDrag() { dragMode = null; }
+onMounted(() => window.addEventListener("mouseup", endDrag));
+onBeforeUnmount(() => window.removeEventListener("mouseup", endDrag));
+
+// What the grid draws for the selection.
+function selClasses(ri, ci) {
+  const rg = selRange.value;
+  if (!isEditing.value || !isMulti(rg) || !inRange(rg, ri, ci)) return null;
+  return {
+    "ssheet-sel": true,
+    "ssheet-sel-t": ri === rg.r1, "ssheet-sel-b": ri === rg.r2,
+    "ssheet-sel-l": ci === rg.c1, "ssheet-sel-r": ci === rg.c2,
+  };
+}
+const colSelected = (ci) => !!selRange.value && ci >= selRange.value.c1 && ci <= selRange.value.c2;
+const rowSelected = (ri) => !!selRange.value && ri >= selRange.value.r1 && ri <= selRange.value.r2;
 function isCross(ri, ci) {
-  if (!activeCell.value) return false;
+  if (!activeCell.value || isMulti(selRange.value)) return false;
   const [ar, ac] = activeCell.value;
   return (ar === ri && ac !== ci) || (ac === ci && ar !== ri);
 }
 function beginEdit(ri, ci) {
   if (!isEditing.value || ri === -1) { focusCell(ri, ci); return; }
   editingCell.value = [ri, ci];
-  nextTick(() => cellRefs[`${ri},${ci}`]?.focus());
+  focusEditor(ri, ci);
 }
 function commitCellEdit(ri, ci) {
   if (editingCell.value?.[0] === ri && editingCell.value?.[1] === ci) editingCell.value = null;
@@ -836,6 +985,7 @@ function ensureRow(ri) { if (!eCells.value[ri]) eCells.value[ri] = Array(numCols
 function onCellInput(e, ri, ci) {
   ensureRow(ri); eCells.value[ri][ci] = e.target.value;
   formulaBarValue.value = e.target.value; updateFormulaPreview();
+  autosize(e.target);
 }
 function onCellChange(e, ri, ci) { ensureRow(ri); eCells.value[ri][ci] = e.target.value; }
 
@@ -846,31 +996,100 @@ function onPaste(e, ri, ci) {
   const text = (e.clipboardData?.getData("text/plain") ?? "").replace(/[\r\n]+$/, "");
   if (!/[\t\n\r]/.test(text)) return;
   e.preventDefault();
+  pasteGrid(text, ri, ci);
+  editingCell.value = null;
+}
+// Fills the grid from (ri, ci), adding rows as needed and dropping columns that do not exist.
+function pasteGrid(text, ri, ci) {
   parseDelimited(text, "\t").forEach((cells, dr) => {
     const r = ri + dr;
     while (eCells.value.length <= r) eCells.value.push(Array(numCols.value).fill(""));
     cells.forEach((value, dc) => { if (ci + dc < numCols.value) eCells.value[r][ci + dc] = value; });
   });
-  editingCell.value = null;
   formulaBarValue.value = eCells.value[ri]?.[ci] ?? "";
+}
+// Copy, cut and paste work on the selection while the grid itself has focus.
+const gridOwnsEvent = (e) => e.target === gridEl.value && !!selRange.value;
+function onGridCopy(e) {
+  if (!gridOwnsEvent(e)) return;
+  e.preventDefault();
+  e.clipboardData.setData("text/plain", rangeToTsv(selRange.value, (r, c) => eCells.value[r]?.[c]));
+}
+function onGridCut(e) {
+  if (!gridOwnsEvent(e)) return;
+  onGridCopy(e);
+  clearSelection();
+}
+function onGridPaste(e) {
+  if (!gridOwnsEvent(e)) return;
+  e.preventDefault();
+  const text = (e.clipboardData?.getData("text/plain") ?? "").replace(/[\r\n]+$/, "");
+  if (text === "") return;
+  const rg = selRange.value;
+  const r0 = Math.max(rg.r1, 0);
+  const rows = parseDelimited(text, "\t");
+  if (rows.length === 1 && rows[0].length === 1 && isMulti(rg)) {
+    // One value pasted over a block fills the block, as in Excel.
+    for (let r = r0; r <= rg.r2; r++) for (let c = rg.c1; c <= rg.c2; c++) { ensureRow(r); eCells.value[r][c] = rows[0][0]; }
+    formulaBarValue.value = rows[0][0];
+  } else {
+    pasteGrid(text, r0, rg.c1);
+  }
+}
+// Delete / Backspace on a selection empties its cells (a header selection empties the names).
+function clearSelection() {
+  const rg = selRange.value;
+  if (!rg) return;
+  for (let c = rg.c1; c <= rg.c2; c++) {
+    if (rg.r1 === -1) eHead.value[c] = "";
+    for (let r = Math.max(rg.r1, 0); r <= rg.r2; r++) { ensureRow(r); eCells.value[r][c] = ""; }
+  }
+  if (activeCell.value) {
+    const [ar, ac] = activeCell.value;
+    formulaBarValue.value = ar === -1 ? (eHead.value[ac] ?? "") : (eCells.value[ar]?.[ac] ?? "");
+  }
+}
+
+// ─── Line breaks inside a cell (Alt+Enter) ───────────────────────────────────
+// A cell holding a line break is switched to wrapped display so the break is
+// visible, as Excel does.
+function wrapForLineBreaks(ri, ci) {
+  if (ri >= 0 && !isWrapCell(ri, ci)) wrapCells.value = { ...wrapCells.value, [`${ri},${ci}`]: true };
+}
+function insertLineBreak(el, ri, ci) {
+  const start = el.selectionStart, end = el.selectionEnd;
+  const value = `${el.value.slice(0, start)}\n${el.value.slice(end)}`;
+  el.value = value;
+  el.setSelectionRange(start + 1, start + 1);
+  ensureRow(ri); eCells.value[ri][ci] = value;
+  formulaBarValue.value = value; updateFormulaPreview();
+  wrapForLineBreaks(ri, ci);
+  autosize(el);
 }
 
 // ─── Keyboard navigation ──────────────────────────────────────────────────────
 function handleKey(e, ri, ci) {
-  if (e.key === "F2")     { e.preventDefault(); beginEdit(ri, ci); return; }
-  if (e.key === "Escape") { e.preventDefault(); commitCellEdit(ri, ci); activeCell.value = [ri, ci]; return; }
+  const onGrid = e.target === gridEl.value;
   const inEdit = editingCell.value?.[0] === ri && editingCell.value?.[1] === ci;
+  const mod = e.ctrlKey || e.metaKey;
   const cols = numCols.value, rc = numRows.value;
+  const goto = (r, c) => { selectCell(r, c); focusCell(r, c); };
+
+  if (e.key === "F2")     { e.preventDefault(); beginEdit(ri, ci); return; }
+  if (e.key === "Escape") { e.preventDefault(); commitCellEdit(ri, ci); goto(ri, ci); return; }
   if (e.key === "Tab") {
     e.preventDefault(); commitCellEdit(ri, ci);
     const nc = ci + (e.shiftKey ? -1 : 1);
-    if (nc >= 0 && nc < cols) { selectCell(ri, nc); focusCell(ri, nc); }
-    else if (!e.shiftKey && ri < rc - 1) { selectCell(ri + 1, 0); focusCell(ri + 1, 0); }
+    if (nc >= 0 && nc < cols) goto(ri, nc);
+    else if (!e.shiftKey && ri < rc - 1) goto(ri + 1, 0);
+    else if (e.shiftKey && ri > 0) goto(ri - 1, cols - 1);
+    else goto(ri, ci);
     return;
   }
   if (e.key === "Enter") {
     e.preventDefault();
     const t = eTypes.value[ci] ?? "text";
+    if (inEdit && e.altKey) { insertLineBreak(e.target, ri, ci); return; }
     if (t === "checkbox" && ri >= 0 && !inEdit) {
       ensureRow(ri);
       eCells.value[ri][ci] = isCellChecked(ri, ci) ? "false" : "true";
@@ -878,52 +1097,64 @@ function handleKey(e, ri, ci) {
     } else if (t === "emoji" && ri >= 0 && !inEdit) {
       openEmojiPicker(ri, ci);
     } else if (inEdit) {
-      commitCellEdit(ri, ci); if (ri < rc - 1) { selectCell(ri + 1, ci); focusCell(ri + 1, ci); }
+      commitCellEdit(ri, ci);
+      const nr = ri + (e.shiftKey ? -1 : 1);
+      if (nr >= 0 && nr < rc) goto(nr, ci); else goto(ri, ci);
     } else {
       beginEdit(ri, ci);
     }
     return;
   }
-  if (!inEdit) {
-    if (e.key === "ArrowDown")  {
+  if (inEdit) return;
+
+  const dir = { ArrowDown: [1, 0], ArrowUp: [-1, 0], ArrowRight: [0, 1], ArrowLeft: [0, -1] }[e.key];
+  if (dir) {
+    const [dr, dc] = dir;
+    if (e.altKey) {
       e.preventDefault();
-      if (e.altKey) { moveRowDown(); }
-      else if (ri < rc - 1) { selectCell(ri + 1, ci); focusCell(ri + 1, ci); }
+      if (dr > 0) moveRowDown(); else if (dr < 0) moveRowUp(); else if (dc > 0) moveColRight(); else moveColLeft();
+    } else if (e.shiftKey && onGrid) {
+      e.preventDefault(); extendSelection(dr, dc);
+    } else if (onGrid && selKind.value === "cols" && dc) {
+      e.preventDefault(); selectCol(Math.max(0, Math.min(cols - 1, ci + dc)));
+    } else if (onGrid && selKind.value === "rows" && dr) {
+      e.preventDefault(); selectRow(Math.max(0, Math.min(rc - 1, ri + dr)));
+    } else if (dr > 0) {
+      e.preventDefault(); if (ri < rc - 1) goto(ri + 1, ci);
+    } else if (dr < 0) {
+      e.preventDefault(); goto(Math.max(ri - 1, -1), ci);
+    } else if (dc > 0 && ci < cols - 1) {
+      e.preventDefault(); goto(ri, ci + 1);
+    } else if (dc < 0 && ci > 0) {
+      e.preventDefault(); goto(ri, ci - 1);
     }
-    else if (e.key === "ArrowUp") {
-      e.preventDefault();
-      if (e.altKey) { moveRowUp(); }
-      else if (ri > 0) { selectCell(ri - 1, ci); focusCell(ri - 1, ci); }
-      else { selectCell(-1, ci); focusCell(-1, ci); }
-    }
-    else if (e.key === "ArrowRight") {
-      if (e.altKey) { e.preventDefault(); moveColRight(); }
-      else if (ci < cols - 1) { e.preventDefault(); selectCell(ri, ci + 1); focusCell(ri, ci + 1); }
-    }
-    else if (e.key === "ArrowLeft") {
-      if (e.altKey) { e.preventDefault(); moveColLeft(); }
-      else if (ci > 0) { e.preventDefault(); selectCell(ri, ci - 1); focusCell(ri, ci - 1); }
-    }
-    else if (e.key === " " && ri >= 0 && eTypes.value[ci] === "checkbox") {
-      // Space bar toggles checkbox
-      e.preventDefault();
-      ensureRow(ri);
-      eCells.value[ri][ci] = isCellChecked(ri, ci) ? "false" : "true";
-      formulaBarValue.value = eCells.value[ri][ci];
-    }
-    else if ((e.key === "Backspace" || e.key === "Delete") && ri >= 0 && eTypes.value[ci] === "emoji") {
-      // Backspace/Delete clears an emoji cell
-      e.preventDefault();
-      clearEmoji(ri, ci);
-    }
-    else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && ri >= 0) {
-      // Suppress text-edit mode for checkbox and emoji columns
-      const t = eTypes.value[ci] ?? "text";
-      if (t === "checkbox" || t === "emoji") return;
-      editingCell.value = [ri, ci];
-      nextTick(() => { const el = cellRefs[`${ri},${ci}`]; if (el) { el.focus(); el.value = ""; eCells.value[ri][ci] = ""; formulaBarValue.value = ""; } });
-    }
+    return;
   }
+  if (!onGrid) return;
+  if (mod && e.key.toLowerCase() === "a") { e.preventDefault(); selectAll(); return; }
+  if (e.key === " " && ri >= 0 && eTypes.value[ci] === "checkbox") {
+    // Space bar toggles checkbox
+    e.preventDefault();
+    ensureRow(ri);
+    eCells.value[ri][ci] = isCellChecked(ri, ci) ? "false" : "true";
+    formulaBarValue.value = eCells.value[ri][ci];
+  } else if (e.key === "Backspace" || e.key === "Delete") {
+    e.preventDefault(); clearSelection();
+  } else if (e.key.length === 1 && !mod && ri >= 0) {
+    // Typing in a selected cell replaces its content (not for checkbox and emoji columns).
+    const t = eTypes.value[ci] ?? "text";
+    if (t === "checkbox" || t === "emoji") return;
+    e.preventDefault();
+    ensureRow(ri); eCells.value[ri][ci] = e.key;
+    formulaBarValue.value = e.key; updateFormulaPreview();
+    editingCell.value = [ri, ci];
+    focusEditor(ri, ci);
+  }
+}
+// Keys pressed while the grid itself (not a cell editor) has focus act on the active cell.
+function onGridKeydown(e) {
+  if (e.target !== e.currentTarget || !activeCell.value) return;
+  handleKey(e, activeCell.value[0], activeCell.value[1]);
 }
 
 // ─── Row / Col operations ─────────────────────────────────────────────────────
@@ -935,13 +1166,20 @@ function addRowBelow() {
   rewriteSheetFormulas(eCells.value, { row: axisInsert(at) });
   nextTick(() => { selectCell(at, 0); focusCell(at, 0); });
 }
-function deleteRow() {
-  if (numRows.value <= 1) return;
-  const ri = (activeCell.value?.[0] ?? 0) >= 0 ? activeCell.value[0] : numRows.value - 1;
+function deleteRowAt(ri) {
   eCells.value.splice(ri, 1);
   remapRows(removeAt(ri));
   rewriteSheetFormulas(eCells.value, { row: axisDelete(ri) });
-  nextTick(() => selectCell(Math.min(ri, numRows.value - 1), activeCell.value?.[1] ?? 0));
+}
+// Deletes every row the selection touches (at least one row always stays).
+function deleteRow() {
+  if (numRows.value <= 1) return;
+  const rg = selRange.value;
+  const rows = rg && rg.kind !== "cols" && rg.r2 >= 0 ? rangeBodyRows(rg)
+    : [(activeCell.value?.[0] ?? 0) >= 0 ? activeCell.value[0] : numRows.value - 1];
+  const ac = activeCell.value?.[1] ?? 0;
+  for (const ri of [...rows].reverse()) if (numRows.value > 1) deleteRowAt(ri);
+  nextTick(() => selectCell(Math.min(rows[0], numRows.value - 1), ac));
 }
 function addColRight() {
   const ci = activeCell.value?.[1] ?? numCols.value - 1; const at = ci + 1;
@@ -952,15 +1190,20 @@ function addColRight() {
   rewriteSheetFormulas(eCells.value, { col: axisInsert(at) });
   nextTick(() => { selectCell(-1, at); focusCell(-1, at); });
 }
-function deleteCol() {
-  if (numCols.value <= 1) return;
-  const ci = activeCell.value?.[1] ?? numCols.value - 1;
+function deleteColAt(ci) {
   eHead.value.splice(ci, 1); eAlign.value.splice(ci, 1);
   eTypes.value.splice(ci, 1); eDecs.value.splice(ci, 1);
   eCells.value.forEach(row => row.splice(ci, 1));
   remapCols(removeAt(ci));
   rewriteSheetFormulas(eCells.value, { col: axisDelete(ci) });
-  nextTick(() => { if (activeCell.value) selectCell(activeCell.value[0], Math.min(ci, numCols.value - 1)); });
+}
+// Deletes every column the selection touches (at least one column always stays).
+function deleteCol() {
+  if (numCols.value <= 1) return;
+  const cols = selRange.value ? rangeCols(selRange.value) : [activeCell.value?.[1] ?? numCols.value - 1];
+  const ar = activeCell.value?.[0] ?? -1;
+  for (const ci of [...cols].reverse()) if (numCols.value > 1) deleteColAt(ci);
+  nextTick(() => selectCell(ar, Math.min(cols[0], numCols.value - 1)));
 }
 
 // ─── Row / Col move ───────────────────────────────────────────────────────────
@@ -1055,94 +1298,55 @@ function moveColRight() {
 }
 
 // ─── Toolbar operations ───────────────────────────────────────────────────────
-function setAlign(a)       { if (activeCell.value) { const ci = activeCell.value[1]; eAlign.value[ci] = eAlign.value[ci] === a ? null : a; } }
-function setColType(t)     { if (activeCell.value) eTypes.value[activeCell.value[1]] = t; }
-function setColDecimals(d) { if (activeCell.value) eDecs.value[activeCell.value[1]] = d; }
+function setAlign(a) {
+  if (!activeCell.value) return;
+  const next = eAlign.value[activeCell.value[1]] === a ? null : a;
+  for (const ci of rangeCols(selRange.value)) eAlign.value[ci] = next;
+}
+function setColType(t) {
+  if (activeCell.value) for (const ci of rangeCols(selRange.value)) eTypes.value[ci] = t;
+}
+function setColDecimals(d) {
+  if (activeCell.value) for (const ci of rangeCols(selRange.value)) eDecs.value[ci] = d;
+}
 
 function applyTint(c) {
   if (!activeCell.value) return;
-  const [ri, ci] = activeCell.value;
   activeSwatch.value = c;
-  if (tintMode.value === "cell") {
-    tintCells.value = { ...tintCells.value, [`${ri},${ci}`]: c };
-  } else if (tintMode.value === "row") {
-    tintRows.value = { ...tintRows.value, [ri]: c };
-  } else {
-    tintCols.value = { ...tintCols.value, [ci]: c };
-  }
+  writeStyle(STYLE_SLOTS.tint, c);
 }
 function clearTint() {
   if (!activeCell.value) return;
-  const [ri, ci] = activeCell.value;
   activeSwatch.value = "";
-  if (tintMode.value === "cell") {
-    const n = { ...tintCells.value }; delete n[`${ri},${ci}`]; tintCells.value = n;
-  } else if (tintMode.value === "row") {
-    const n = { ...tintRows.value }; delete n[ri]; tintRows.value = n;
-  } else {
-    const n = { ...tintCols.value }; delete n[ci]; tintCols.value = n;
-  }
+  writeStyle(STYLE_SLOTS.tint, undefined);
 }
 function applyTextColor(c) {
   if (!activeCell.value) return;
-  const [ri, ci] = activeCell.value;
   activeTextColor.value = c;
-  const key = tintMode.value === "row" ? `row:${ri}` : tintMode.value === "col" ? `col:${ci}` : `${ri},${ci}`;
-  textColors.value = { ...textColors.value, [key]: c };
+  writeStyle(STYLE_SLOTS.textColor, c);
 }
 function clearTextColor() {
   if (!activeCell.value) return;
-  const [ri, ci] = activeCell.value;
   activeTextColor.value = "";
-  const key = tintMode.value === "row" ? `row:${ri}` : tintMode.value === "col" ? `col:${ci}` : `${ri},${ci}`;
-  const n = { ...textColors.value }; delete n[key]; textColors.value = n;
+  writeStyle(STYLE_SLOTS.textColor, undefined);
 }
 function toggleBold() {
-  if (!activeCell.value) return;
-  const [ri, ci] = activeCell.value;
-  if (tintMode.value === "col") {
-    const n = { ...boldCols.value }; if (n[ci]) delete n[ci]; else n[ci] = true; boldCols.value = n;
-  } else if (tintMode.value === "row") {
-    const n = { ...boldRows.value }; if (n[ri]) delete n[ri]; else n[ri] = true; boldRows.value = n;
-  } else {
-    const key = `${ri},${ci}`;
-    const n = { ...boldCells.value }; if (n[key]) delete n[key]; else n[key] = true; boldCells.value = n;
-  }
+  if (activeCell.value) writeStyle(STYLE_SLOTS.bold, activeCellBold.value ? undefined : true);
 }
 
 function toggleItalic() {
-  if (!activeCell.value) return;
-  const [ri, ci] = activeCell.value;
-  if (tintMode.value === "col") {
-    const n = { ...italicCols.value }; if (n[ci]) delete n[ci]; else n[ci] = true; italicCols.value = n;
-  } else if (tintMode.value === "row") {
-    const n = { ...italicRows.value }; if (n[ri]) delete n[ri]; else n[ri] = true; italicRows.value = n;
-  } else {
-    const key = `${ri},${ci}`;
-    const n = { ...italicCells.value }; if (n[key]) delete n[key]; else n[key] = true; italicCells.value = n;
-  }
+  if (activeCell.value) writeStyle(STYLE_SLOTS.italic, activeCellItalic.value ? undefined : true);
 }
-// Wrap text follows "Apply to" like bold/italic. Header cells (row -1) are
-// always wrapped by the viewer already, so a wrap flag only concerns body cells.
+// Header cells (row -1) are always wrapped by the viewer already, so a wrap
+// flag only concerns body cells.
 function toggleWrap() {
-  if (!activeCell.value || activeCell.value[0] < 0) return;
-  const [ri, ci] = activeCell.value;
-  const flip = (r, key) => { const n = { ...r.value }; if (n[key]) delete n[key]; else n[key] = true; r.value = n; };
-  if (tintMode.value === "col") flip(wrapCols, ci);
-  else if (tintMode.value === "row") flip(wrapRows, ri);
-  else flip(wrapCells, `${ri},${ci}`);
+  const rg = selRange.value;
+  if (!rg || rg.r2 < 0) return;
+  const body = rg.kind === "cells" ? { ...rg, r1: Math.max(rg.r1, 0) } : rg;
+  writeStyle(STYLE_SLOTS.wrap, activeCellWrap.value ? undefined : true, body);
 }
 function toggleStrike() {
-  if (!activeCell.value) return;
-  const [ri, ci] = activeCell.value;
-  if (tintMode.value === "col") {
-    const n = { ...strikeCols.value }; if (n[ci]) delete n[ci]; else n[ci] = true; strikeCols.value = n;
-  } else if (tintMode.value === "row") {
-    const n = { ...strikeRows.value }; if (n[ri]) delete n[ri]; else n[ri] = true; strikeRows.value = n;
-  } else {
-    const key = `${ri},${ci}`;
-    const n = { ...strikeCells.value }; if (n[key]) delete n[key]; else n[key] = true; strikeCells.value = n;
-  }
+  if (activeCell.value) writeStyle(STYLE_SLOTS.strike, activeCellStrike.value ? undefined : true);
 }
 
 // ─── Sort helpers ─────────────────────────────────────────────────────────────
@@ -1432,51 +1636,18 @@ function getFontSize(ri, ci) {
   return fontSizeCells.value[`${ri},${ci}`] ?? fontSizeCols.value[ci] ?? fontSizeRows.value[ri] ?? "";
 }
 function applyFont(f) {
-  if (!activeCell.value) return;
-  const [ri, ci] = activeCell.value;
-  if (tintMode.value === "col") {
-    fontFamilyCols.value = { ...fontFamilyCols.value, [ci]: f };
-  } else if (tintMode.value === "row") {
-    fontFamilyRows.value = { ...fontFamilyRows.value, [ri]: f };
-  } else {
-    const key = `${ri},${ci}`;
-    fontFamilyCells.value = { ...fontFamilyCells.value, [key]: f };
-  }
+  if (activeCell.value) writeStyle(STYLE_SLOTS.fontFamily, f);
 }
 function clearFont() {
-  if (!activeCell.value) return;
-  const [ri, ci] = activeCell.value;
-  if (tintMode.value === "col") {
-    const n = { ...fontFamilyCols.value }; delete n[ci]; fontFamilyCols.value = n;
-  } else if (tintMode.value === "row") {
-    const n = { ...fontFamilyRows.value }; delete n[ri]; fontFamilyRows.value = n;
-  } else {
-    const key = `${ri},${ci}`; const n = { ...fontFamilyCells.value }; delete n[key]; fontFamilyCells.value = n;
-  }
+  if (activeCell.value) writeStyle(STYLE_SLOTS.fontFamily, undefined);
 }
 function applyFontSize(px) {
   const v = parseInt(px);
   if (!activeCell.value || isNaN(v) || v < 4) return;
-  const [ri, ci] = activeCell.value;
-  if (tintMode.value === "col") {
-    fontSizeCols.value = { ...fontSizeCols.value, [ci]: v };
-  } else if (tintMode.value === "row") {
-    fontSizeRows.value = { ...fontSizeRows.value, [ri]: v };
-  } else {
-    const key = `${ri},${ci}`;
-    fontSizeCells.value = { ...fontSizeCells.value, [key]: v };
-  }
+  writeStyle(STYLE_SLOTS.fontSize, v);
 }
 function clearFontSize() {
-  if (!activeCell.value) return;
-  const [ri, ci] = activeCell.value;
-  if (tintMode.value === "col") {
-    const n = { ...fontSizeCols.value }; delete n[ci]; fontSizeCols.value = n;
-  } else if (tintMode.value === "row") {
-    const n = { ...fontSizeRows.value }; delete n[ri]; fontSizeRows.value = n;
-  } else {
-    const key = `${ri},${ci}`; const n = { ...fontSizeCells.value }; delete n[key]; fontSizeCells.value = n;
-  }
+  if (activeCell.value) writeStyle(STYLE_SLOTS.fontSize, undefined);
 }
 function onFontSizeSelect(val) {
   const v = parseInt(val);
@@ -1509,15 +1680,17 @@ function cbBoxStyle(ci, checked) {
 }
 function applyCheckboxColor(c) {
   if (!activeCell.value) return;
-  const ci = activeCell.value[1];
   activeCheckboxColor.value = c;
-  checkboxColors.value = { ...checkboxColors.value, [ci]: c };
+  const next = { ...checkboxColors.value };
+  for (const ci of rangeCols(selRange.value)) next[ci] = c;
+  checkboxColors.value = next;
 }
 function clearCheckboxColor() {
   if (!activeCell.value) return;
-  const ci = activeCell.value[1];
   activeCheckboxColor.value = "";
-  const n = { ...checkboxColors.value }; delete n[ci]; checkboxColors.value = n;
+  const next = { ...checkboxColors.value };
+  for (const ci of rangeCols(selRange.value)) delete next[ci];
+  checkboxColors.value = next;
 }
 
 // ─── Emoji helpers ────────────────────────────────────────────────────────────
@@ -1586,12 +1759,12 @@ function displayValue(ri, ci) {
 }
 // ─── Ribbon context ───────────────────────────────────────────────────────────
 // SpreadsheetToolbar.vue reads and drives the editing state through this
-// object (refs unwrap, so `ctx.tintMode = "row"` writes the ref). Keep this
+// object (refs unwrap, so `ctx.locale = "de-DE"` writes the ref). Keep this
 // after every declaration it lists.
 provide("ssheetToolbar", reactive({
   undo, redo, undoCount, redoCount, addRowBelow, deleteRow, addColRight, deleteCol, moveRowUp,
   moveRowDown, moveColLeft, moveColRight, canMoveRowUp, canMoveRowDown, canMoveColLeft,
-  canMoveColRight, activeCell, tintMode, colAlign, setAlign, colType, setColType, colDecimals,
+  canMoveColRight, activeCell, selectionLabel, colAlign, setAlign, colType, setColType, colDecimals,
   setColDecimals, locale, CHECKBOX_SWATCHES, activeCheckboxColor, applyCheckboxColor,
   clearCheckboxColor, SWATCHES, activeSwatch, applyTint, clearTint, TEXT_SWATCHES,
   activeTextColor, applyTextColor, clearTextColor, activeCellBold, activeCellItalic,
@@ -1627,7 +1800,7 @@ body.dark .ssheet-notice--err { color:#fca5a5; }
 .ssheet-fbar { display:flex; align-items:center; gap:0.4rem; padding:0.3rem 0.75rem; background:rgb(var(--theme-surface,241 245 249)/0.6); border-bottom:1px solid rgb(var(--theme-border,226 232 240)); }
 .ssheet-fbar-ref { font-family:monospace; font-size:0.65rem; font-weight:700; min-width:2.5rem; text-align:center; padding:0.1rem 0.35rem; border-radius:4px; color:rgb(var(--theme-brand,248 166 107)); border:1px solid rgb(var(--theme-border,226 232 240)); }
 .ssheet-fbar-fx { font-size:0.7rem; font-style:italic; font-weight:700; color:rgb(var(--theme-text-muted,100 116 139)); flex-shrink:0; }
-.ssheet-fbar-input { flex:1; min-width:0; background:transparent; border:none; outline:none; font-size:0.72rem; font-family:monospace; color:rgb(var(--theme-text,15 23 42)); padding:0.1rem 0.25rem; }
+.ssheet-fbar-input { flex:1; min-width:0; background:transparent; border:none; outline:none; font-size:0.72rem; font-family:monospace; color:rgb(var(--theme-text,15 23 42)); padding:0.1rem 0.25rem; resize:none; overflow-y:auto; max-height:6rem; line-height:1.4; }
 .ssheet-fbar-input--formula { color:rgb(var(--theme-brand,248 166 107)); }
 .ssheet-fbar-preview { font-family:monospace; font-size:0.65rem; font-weight:700; flex-shrink:0; padding:0.15rem 0.5rem; border-radius:4px; color:rgb(var(--theme-brand,248 166 107)); border:1px solid rgb(var(--theme-brand,248 166 107)/0.35); }
 .ssheet-fbar-preview--err { color:#f87171; border-color:#f87171; }
@@ -1651,10 +1824,20 @@ body.dark .ssheet-notice--err { color:#fca5a5; }
 .ssheet-head-cell--active { outline:2px solid rgb(var(--theme-brand,248 166 107)); outline-offset:-2px; }
 .ssheet-cell { border:1px solid rgb(var(--theme-border,226 232 240)); padding:0; min-width:100px; transition:background 0.1s; }
 .ssheet-cell--active { outline:2px solid rgb(var(--theme-brand,248 166 107)); outline-offset:-2px; }
+/* Selected block: a light wash plus a frame drawn from the edge cells */
+.ssheet-sel { box-shadow: inset 0 0 0 100vmax rgb(var(--theme-brand,248 166 107)/0.12), var(--sel-t,inset 0 0 #0000), var(--sel-b,inset 0 0 #0000), var(--sel-l,inset 0 0 #0000), var(--sel-r,inset 0 0 #0000); }
+.ssheet-sel-t { --sel-t: inset 0 2px 0 0 rgb(var(--theme-brand,248 166 107)); }
+.ssheet-sel-b { --sel-b: inset 0 -2px 0 0 rgb(var(--theme-brand,248 166 107)); }
+.ssheet-sel-l { --sel-l: inset 2px 0 0 0 rgb(var(--theme-brand,248 166 107)); }
+.ssheet-sel-r { --sel-r: inset -2px 0 0 0 rgb(var(--theme-brand,248 166 107)); }
+.ssheet-grid-wrap:focus { outline:none; }
+.ssheet-corner { cursor:pointer; }
+.ssheet-col-letter, .ssheet-gutter { cursor:pointer; user-select:none; }
 .ssheet-cell--cross  { background:rgb(var(--theme-brand,248 166 107)/0.04); }
 .ssheet-cell.ssheet-cell--tint { background:rgb(var(--ssheet-tint)); }
 .ssheet-input { display:block; width:100%; padding:0.22rem 0.5rem; background:transparent; border:none; outline:none; font-size:0.75rem; line-height:1.4; color:rgb(var(--theme-text,15 23 42)); min-height:1.65rem; min-width:100px; }
 .ssheet-input--head    { font-weight:700; }
+.ssheet-input--area    { resize:none; overflow:hidden; font-family:inherit; white-space:pre-wrap; overflow-wrap:anywhere; }
 .ssheet-input--formula { color:rgb(var(--theme-brand,248 166 107)); }
 .ssheet-view-head { padding:0.22rem 0.5rem; font-size:0.75rem; font-weight:700; color:rgb(var(--theme-text,15 23 42)); min-height:1.65rem; min-width:100px; }
 .ssheet-display { padding:0.22rem 0.5rem; font-size:0.75rem; line-height:1.4; min-height:1.65rem; min-width:100px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; user-select:none; }

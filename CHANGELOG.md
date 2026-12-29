@@ -13,6 +13,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.24.0] - 2026-12-28
+
+### Added
+- Spreadsheet selection like Excel: click a cell to select it, click a column letter or row number to select the whole column or row, Shift+click or drag for a block of cells, several columns or several rows. Ctrl+A and the corner square select everything. The ribbon shows the selection (for example `B2:C4`)
+- Fill, text color, bold, italic, strikethrough, font, size, wrap, alignment, number format and decimals apply to the whole selection. Delete row and Delete column remove every selected row or column
+- Keyboard: Shift+arrows extend the selection, Delete/Backspace empties it, typing replaces a cell, Ctrl+C / Ctrl+X / Ctrl+V copy, cut and paste a block as tab-separated text (one value pasted over a block fills it)
+- Alt+Enter adds a line break inside a cell and in the formula bar. The cell switches to wrapped display so the break shows. Cells now edit in a multi-line field that grows with its text
+
+### Changed
+- Desktop: the macOS Apple Silicon (arm64) build is switched off for now. GitHub's Apple Silicon build machines were not available for days, and a desktop release needs every build to finish. Releases contain the Windows, Linux and macOS Intel installers; run the Desktop workflow by hand with "include_macos_arm64" to check whether the machines are back
+- The "Apply to: Cell | Column | Row" switch is gone; the selection decides. A click now only selects (double-click, F2, Enter or typing starts editing); before, a click started editing at once
+- The grid takes keyboard focus after you pick a cell, so arrow keys, Tab and Enter keep working after you leave a cell editor
+
+---
+
 ## [1.23.0] - 2026-12-27
 
 ### Added
