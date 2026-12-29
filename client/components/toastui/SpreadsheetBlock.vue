@@ -333,7 +333,7 @@ import {
 import { blend, parseTriplet, readableTextColor, textColorForBackground } from "./colorContrast.js";
 import {
   cellRange, colRange, rowRange, inRange, isMulti, rangeTargets, rangeCols, rangeBodyRows,
-  rangeLabel, rangeToTsv, moveCorner,
+  rangeLabel, rangeToTsv, moveCorner, writeLayeredStyle,
 } from "./spreadsheetSelection.js";
 import { remapAxis, insertAt, removeAt, swapIndices, permute } from "./spreadsheetMeta.js";
 import { axisDelete, axisFollowOwnRow, axisInsert, axisSwap, rewriteSheetFormulas } from "./spreadsheetRefs.js";
@@ -501,14 +501,23 @@ const STYLE_SLOTS = {
   fontFamily: [plainSlot(fontFamilyCells), plainSlot(fontFamilyCols), plainSlot(fontFamilyRows)],
   fontSize:   [plainSlot(fontSizeCells), plainSlot(fontSizeCols), plainSlot(fontSizeRows)],
 };
+// Colours are the styles whose reset must also reach a column's or row's own entry
+// (see writeLayeredStyle).
+const CASCADE_SLOTS = new Set([STYLE_SLOTS.tint, STYLE_SLOTS.textColor]);
 // Write `value` (undefined = remove) for everything the selection covers.
 function writeStyle(slots, value, range = selRange.value) {
   if (!range) return;
-  const t = rangeTargets(range);
-  const [[map, keyOf], keys] = t.kind === "cols" ? [slots[1], t.cols] : t.kind === "rows" ? [slots[2], t.rows] : [slots[0], t.cells];
-  const next = { ...map.value };
-  for (const k of keys) { if (value === undefined) delete next[keyOf(k)]; else next[keyOf(k)] = value; }
-  map.value = next;
+  const copies = new Map();
+  const layer = ([ref, key]) => {
+    if (!copies.has(ref)) copies.set(ref, { ...ref.value });
+    return { map: copies.get(ref), key };
+  };
+  writeLayeredStyle(
+    { cells: layer(slots[0]), cols: layer(slots[1]), rows: layer(slots[2]) },
+    rangeTargets(range), value,
+    { numRows: numRows.value, numCols: numCols.value, cascade: CASCADE_SLOTS.has(slots) },
+  );
+  for (const [ref, map] of copies) ref.value = map;
 }
 
 // Emoji picker state
@@ -1433,23 +1442,59 @@ function applyWideFormula(template) {
 }
 
 // ─── Column / Row size helpers ───────────────────────────────────────────────
-function autoFitCol(ci) {
-  // Measure each cell in this column via a temporary off-screen span
-  const PADDING = 24; // px padding inside cell
-  const MIN_W   = 60;
-  const canvas  = autoFitCol._canvas || (autoFitCol._canvas = document.createElement("canvas"));
-  const ctx     = canvas.getContext("2d");
-  ctx.font      = "0.75rem/1.4 Poppins, system-ui, sans-serif";
-  let maxW = (eHead.value[ci] ?? "").length * 9 + PADDING; // rough header estimate
-  for (let ri = 0; ri < numRows.value; ri++) {
-    const text = displayValue(ri, ci);
-    const w = ctx.measureText(text).width + PADDING;
-    if (w > maxW) maxW = w;
+// Width a column needs for its text, measured with the fonts the cells are drawn in
+// (bold, italic and per-cell font settings included). Wrapped cells only ask for up
+// to FIT_WRAP_MAX, the width a wrapped column is held to anyway.
+const FIT_MIN_W    = 60;
+const FIT_WRAP_MAX = 320;
+const FIT_SLACK    = 4;   // cell borders and rounding
+function fitColWidth(ci, ctx, base) {
+  const measure = (text, { family, size, weight, italic }) => {
+    ctx.font = `${italic ? "italic " : ""}${weight} ${size}px ${family}`;
+    return ctx.measureText(text).width;
+  };
+  let need = measure(eHead.value[ci] ?? "", {
+    family: fontFamilyCols.value[ci] || base.family,
+    size:   fontSizeCols.value[ci] || base.size,
+    weight: 700, italic: false,
+  }) + base.pad;
+  if (eTypes.value[ci] !== "checkbox") {
+    for (let ri = 0; ri < numRows.value; ri++) {
+      const text = String(displayValue(ri, ci) ?? "");
+      if (!text) continue;
+      const wrap = isWrapCell(ri, ci);
+      const font = {
+        family: getFont(ri, ci) || base.family,
+        size:   getFontSize(ri, ci) || base.size,
+        weight: isBoldCell(ri, ci) ? 600 : 400,
+        italic: isItalicCell(ri, ci),
+      };
+      // Unwrapped cells show a line break as a space; wrapped ones need their longest line.
+      const w = wrap
+        ? Math.min(Math.max(...text.split("\n").map(l => measure(l, font))) + base.pad, FIT_WRAP_MAX)
+        : measure(text.replace(/\n/g, " "), font) + base.pad;
+      if (w > need) need = w;
+    }
   }
-  colWidths.value = { ...colWidths.value, [ci]: Math.max(MIN_W, Math.ceil(maxW)) };
+  return Math.max(FIT_MIN_W, Math.ceil(need + FIT_SLACK));
 }
-function autoFitAllCols() {
-  for (let ci = 0; ci < numCols.value; ci++) autoFitCol(ci);
+// Fits the selected columns, or every column when no whole column is selected.
+const fitColsSelected = computed(() => selRange.value?.kind === "cols");
+function autoFitCols() {
+  const cols = fitColsSelected.value ? rangeCols(selRange.value) : Array.from({ length: numCols.value }, (_, ci) => ci);
+  const root = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+  const grid = gridEl.value?.querySelector("table");
+  const sample = gridEl.value?.querySelector(".ssheet-display");
+  const sampleCs = sample ? getComputedStyle(sample) : null;
+  const base = {
+    family: (grid ? getComputedStyle(grid).fontFamily : "") || "system-ui, sans-serif",
+    size:   root * 0.75, // .ssheet-display font-size
+    pad:    sampleCs ? parseFloat(sampleCs.paddingLeft) + parseFloat(sampleCs.paddingRight) : root, // 0.5rem each side
+  };
+  const ctx = (autoFitCols._canvas || (autoFitCols._canvas = document.createElement("canvas"))).getContext("2d");
+  const next = { ...colWidths.value };
+  for (const ci of cols) next[ci] = fitColWidth(ci, ctx, base);
+  colWidths.value = next;
 }
 function autoFitAllRows() {
   rowHeights.value = {}; // clear all manual heights → all rows auto-size
@@ -1770,7 +1815,7 @@ provide("ssheetToolbar", reactive({
   activeTextColor, applyTextColor, clearTextColor, activeCellBold, activeCellItalic,
   activeCellStrike, toggleBold, toggleItalic, toggleStrike, showFontPanel, fontSearch,
   filteredFonts, activeFontFamily, applyFont, clearFont, FONT_SIZES, activeFontSize,
-  onFontSizeSelect, clearFontSize, sortByCol, autoFitAllCols, autoFitAllRows, openSizePopup,
+  onFontSizeSelect, clearFontSize, sortByCol, autoFitCols, fitColsSelected, autoFitAllRows, openSizePopup,
   borderColor, borderWidth, headerAlign, headerBg, headerText, headerBorderColor,
   headerBorderWidth, importCSV, importMarkdown, activeCellWrap, toggleWrap,
 }));

@@ -115,3 +115,74 @@ export function moveCorner(range, corner, kind, dr, dc, numRows, numCols) {
   if (kind === "rows") return [clamp(r + dr, 0, numRows - 1), c];
   return [clamp(r + dr, -1, numRows - 1), clamp(c + dc, 0, numCols - 1)];
 }
+
+/**
+ * Write one style (or remove it, `value === undefined`) for a selection.
+ *
+ * `layers` holds the three maps a style can live in - { cells, cols, rows },
+ * each { map, key } (a mutable copy of the plain object and its key function;
+ * the maps may be the same object when their keys cannot clash). A cell takes
+ * its style from its own entry, else from its column, else from its row.
+ *
+ * Writing to whole columns or rows replaces what the cells inside them had of
+ * their own, as Excel does, so a leftover cell entry can no longer hide the new
+ * value (or survive a reset). With `cascade`, the other axis is dealt with too:
+ * a reset that would let a column's (or row's) style show through is written
+ * out as entries for the cells that keep it, and a row written over a column
+ * that has its own style gets entries for the crossing cells.
+ */
+export function writeLayeredStyle(layers, targets, value, { numRows, numCols, cascade = false }) {
+  const { cells, cols, rows } = layers;
+  const get = (l, k) => l.map[l.key(k)];
+  const put = (l, k, v) => { if (v === undefined) delete l.map[l.key(k)]; else l.map[l.key(k)] = v; };
+  const cellKey = (r, c) => `${r},${c}`;
+  const colSet = new Set(targets.cols);
+  const rowSet = new Set(targets.rows);
+  const cellSet = new Set(targets.cells);
+  const hit = (r, c) => targets.kind === "cols" ? colSet.has(c)
+    : targets.kind === "rows" ? rowSet.has(r) : cellSet.has(cellKey(r, c));
+
+  const colVals = Array.from({ length: numCols }, (_, c) => get(cols, c));
+  const rowVals = Array.from({ length: numRows }, (_, r) => get(rows, r));
+
+  if (cascade && value === undefined) {
+    for (let c = 0; c < numCols; c++) {
+      if (colVals[c] === undefined) continue;
+      let touched = false;
+      for (let r = 0; r < numRows && !touched; r++) touched = hit(r, c);
+      if (!touched) continue;
+      for (let r = 0; r < numRows; r++) {
+        if (!hit(r, c) && get(cells, cellKey(r, c)) === undefined) put(cells, cellKey(r, c), colVals[c]);
+      }
+      put(cols, c, undefined);
+    }
+    for (let r = 0; r < numRows; r++) {
+      if (rowVals[r] === undefined) continue;
+      let touched = false;
+      for (let c = 0; c < numCols && !touched; c++) touched = hit(r, c);
+      if (!touched) continue;
+      for (let c = 0; c < numCols; c++) {
+        // A column with its own style wins over the row here, so it needs nothing.
+        if (!hit(r, c) && colVals[c] === undefined && get(cells, cellKey(r, c)) === undefined) put(cells, cellKey(r, c), rowVals[r]);
+      }
+      put(rows, r, undefined);
+    }
+  }
+
+  if (targets.kind === "cols") {
+    for (const c of targets.cols) {
+      put(cols, c, value);
+      for (let r = -1; r < numRows; r++) put(cells, cellKey(r, c), undefined);
+    }
+  } else if (targets.kind === "rows") {
+    for (const r of targets.rows) {
+      put(rows, r, value);
+      for (let c = 0; c < numCols; c++) {
+        put(cells, cellKey(r, c), undefined);
+        if (cascade && value !== undefined && colVals[c] !== undefined && colVals[c] !== value) put(cells, cellKey(r, c), value);
+      }
+    }
+  } else {
+    for (const k of targets.cells) put(cells, k, value);
+  }
+}

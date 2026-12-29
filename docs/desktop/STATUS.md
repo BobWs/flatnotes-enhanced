@@ -89,6 +89,13 @@ and returns 412 if the note changed; `GET /api/config` returns
   `run-file-chooser` with the system's file chooser (the page's types, then
   "All files"); WebKitGTK's own dialog has no "All files" choice.
 
+- Version 1.24.1: spreadsheet fixes, client only. `writeStyle` now goes through
+  `writeLayeredStyle` (`spreadsheetSelection.js`): a write to whole columns or rows
+  also drops the cells' own entries inside them; for fill and text colour (`CASCADE_SLOTS`)
+  a reset also writes out the crossing row/column colour as cell entries, so one colour
+  can be reset without losing its neighbours. `autoFitCols` (the Fit columns button)
+  measures with the cells' real fonts and fits only the selected columns when whole
+  columns are selected.
 - Version 1.24.0: spreadsheet selection model. Client only. `spreadsheetSelection.js`
   holds the pure range helpers; `SpreadsheetBlock.vue` keeps `activeCell` (the anchor)
   plus `selKind` ("cells" | "cols" | "rows") and `selFocus` (the moving corner);

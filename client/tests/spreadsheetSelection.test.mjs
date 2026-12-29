@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   cellRange, colRange, rowRange, inRange, isMulti, clampRange, rangeTargets,
-  rangeCols, rangeBodyRows, rangeLabel, rangeToTsv, moveCorner,
+  rangeCols, rangeBodyRows, rangeLabel, rangeToTsv, moveCorner, writeLayeredStyle,
 } from "../components/toastui/spreadsheetSelection.js";
 
 const letter = (c) => String.fromCharCode(65 + c);
@@ -72,4 +72,76 @@ test("moveCorner respects the selection kind and the sheet edges", () => {
   assert.deepEqual(moveCorner(null, [0, 0], "cells", -5, -5, 3, 3), [-1, 0]);
   assert.deepEqual(moveCorner(null, [-1, 1], "cols", 1, 1, 3, 3), [-1, 2]);
   assert.deepEqual(moveCorner(null, [1, 0], "rows", 1, 1, 3, 3), [2, 0]);
+});
+
+// ─── writeLayeredStyle ───────────────────────────────────────────────────────
+// A 4x3 sheet; styles live in three maps (cells "r,c", columns, rows).
+const DIMS = { numRows: 4, numCols: 3 };
+function write(state, range, value, cascade = true) {
+  const next = { cells: { ...state.cells }, cols: { ...state.cols }, rows: { ...state.rows } };
+  writeLayeredStyle(
+    { cells: { map: next.cells, key: (k) => k }, cols: { map: next.cols, key: (k) => k }, rows: { map: next.rows, key: (k) => k } },
+    rangeTargets(range), value, { ...DIMS, cascade },
+  );
+  return next;
+}
+const effective = (st, r, c) => st.cells[`${r},${c}`] ?? st.cols[c] ?? st.rows[r];
+const grid = (st) => Array.from({ length: 4 }, (_, r) => Array.from({ length: 3 }, (_, c) => effective(st, r, c)));
+const EMPTY = { cells: {}, cols: {}, rows: {} };
+
+test("resetting a column removes the cells' own entries in it", () => {
+  const st = write({ cells: { "1,0": "red", "2,1": "blue" }, cols: {}, rows: {} }, colRange(0, 0, 4), undefined);
+  assert.deepEqual(st.cells, { "2,1": "blue" });
+});
+
+test("resetting a row removes the cells' own entries in it", () => {
+  const st = write({ cells: { "1,0": "red", "1,2": "red", "2,1": "blue" }, cols: {}, rows: {} }, rowRange(1, 1, 3), undefined);
+  assert.deepEqual(st.cells, { "2,1": "blue" });
+});
+
+test("resetting a column also clears a row colour crossing it, and keeps the rest of that row", () => {
+  const before = { cells: {}, cols: {}, rows: { 1: "green" } };
+  const st = write(before, colRange(0, 0, 4), undefined);
+  assert.deepEqual(grid(st)[1], [undefined, "green", "green"]);
+  assert.equal(st.rows[1], undefined);
+});
+
+test("resetting a row clears a column colour crossing it, and keeps the rest of that column", () => {
+  const st = write({ cells: {}, cols: { 1: "green" }, rows: {} }, rowRange(2, 2, 3), undefined);
+  assert.deepEqual(grid(st).map((r) => r[1]), ["green", "green", undefined, "green"]);
+});
+
+test("resetting a single cell inside a coloured column or row clears only that cell", () => {
+  const st = write({ cells: {}, cols: { 0: "red" }, rows: { 3: "blue" } }, cellRange([3, 0], [3, 0]), undefined);
+  const g = grid(st);
+  assert.equal(g[3][0], undefined);
+  assert.deepEqual([g[0][0], g[1][0], g[2][0]], ["red", "red", "red"]);
+  assert.deepEqual([g[3][1], g[3][2]], ["blue", "blue"]);
+});
+
+test("a reset touches nothing outside the selection", () => {
+  const before = { cells: { "0,2": "x" }, cols: { 1: "c" }, rows: { 3: "r" } };
+  const ref = grid(before);
+  const g = grid(write(before, cellRange([1, 0], [2, 1]), undefined));
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 3; c++) {
+    const inside = r >= 1 && r <= 2 && c <= 1;
+    assert.equal(g[r][c], inside ? undefined : ref[r][c], `${r},${c}`);
+  }
+});
+
+test("setting a column or row replaces the cells' own values, including across a column colour", () => {
+  let st = write({ cells: { "1,0": "red" }, cols: { 2: "blue" }, rows: {} }, colRange(0, 0, 4), "green");
+  assert.equal(effective(st, 1, 0), "green");
+  st = write({ cells: { "1,0": "red" }, cols: { 2: "blue" }, rows: {} }, rowRange(1, 1, 3), "green");
+  assert.deepEqual(grid(st)[1], ["green", "green", "green"]);
+  assert.equal(effective(st, 0, 2), "blue");
+});
+
+test("without cascade only the targeted layer and cell entries change", () => {
+  const st = write({ cells: { "1,0": "x" }, cols: { 1: "c" }, rows: { 2: "r" } }, colRange(0, 0, 4), undefined, false);
+  assert.deepEqual(st, { cells: {}, cols: { 1: "c" }, rows: { 2: "r" } });
+});
+
+test("setting a cell block writes one entry per cell", () => {
+  assert.deepEqual(write(EMPTY, cellRange([0, 0], [1, 1]), "z").cells, { "0,0": "z", "0,1": "z", "1,0": "z", "1,1": "z" });
 });

@@ -13,6 +13,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.24.1] - 2026-12-29
+
+### Fixed
+- Spreadsheet "Fit columns" measures each cell in the font it is drawn in (bold, italic, per-cell font and size), so text is no longer cut off after fitting. Wrapped cells ask for up to the width a wrapped column is held to. Select whole columns to fit only those; with no column selected it fits all columns (the button reads "Fit selected" while columns are selected)
+- Resetting fill or text colour on a selected column or row now clears the cells inside it, including cells with a colour of their own and cells coloured through the crossing row or column. A single cell inside a coloured column or row can be reset too
+- Applying a fill or text colour to a column or row now shows on cells that had their own colour, and a row coloured across a coloured column shows the row's colour. Other styles (bold, italic, strikethrough, wrap, font, size) set on a column or row also replace the cells' own settings inside it
+
+---
+
 ## [1.24.0] - 2026-12-28
 
 ### Added
