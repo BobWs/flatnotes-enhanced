@@ -223,7 +223,7 @@
 
         <div class="ssr-group">
           <div class="ssr-body">
-            <button class="ssr-btn" @click="ctx.autoFitAllCols()" title="Auto-fit all column widths to their content"><Ico :d="mdiArrowExpandHorizontal" /><span>Fit columns</span></button>
+            <button class="ssr-btn" @click="ctx.autoFitCols()" :title="ctx.fitColsSelected ? 'Auto-fit the selected columns to their content' : 'Auto-fit all columns to their content (select columns to fit only those)'"><Ico :d="mdiArrowExpandHorizontal" /><span>{{ ctx.fitColsSelected ? "Fit selected" : "Fit columns" }}</span></button>
             <button class="ssr-btn" @click="ctx.autoFitAllRows()" title="Reset all rows to automatic height"><Ico :d="mdiArrowExpandVertical" /><span>Reset rows</span></button>
             <button class="ssr-btn" @click="ctx.openSizePopup('col')" title="Set the width of the selected column"><Ico :d="mdiTableColumnWidth" /><span>Column width…</span></button>
             <button class="ssr-btn" @click="ctx.openSizePopup('row')" title="Set the height of the selected row"><Ico :d="mdiTableRowHeight" /><span>Row height…</span></button>
