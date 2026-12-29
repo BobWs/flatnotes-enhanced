@@ -60,6 +60,8 @@ Flatnotes-Enhanced elevates the original Flatnotes into a powerful, customizable
 - **Keyboard and clipboard** – Arrow keys, Shift+arrows, Tab and Enter move around; typing replaces a cell; Delete empties the selection; Ctrl+C, Ctrl+X and Ctrl+V copy, cut and paste blocks (also to and from Excel and Google Sheets).
 - **Line breaks in cells** – Press Alt+Enter in a cell or in the formula bar to start a new line.
 
+- **Desktop: no Apple Silicon installer for now** – The macOS Apple Silicon build is paused because GitHub's build machines for it were unavailable, which blocked releases. See the note in the [Desktop Edition](#desktop-edition) section.
+
 ### v1.23.0
 
 - **Spreadsheet ribbon** – The spreadsheet toolbar is now a ribbon with Home, Rows & Columns, Style and Data tabs, grouped controls with icons and clear labels, and a visible *Apply to: Cell | Column | Row* switch (it starts on Cell). On a phone only the active tab is shown, in one scrollable row.
@@ -511,10 +513,13 @@ Flatnotes-Enhanced is also available as a **standalone desktop app** for Windows
 | System | File |
 |--------|------|
 | Windows 10 and 11 | `Flatnotes_1.24.0_x64-setup.exe` |
-| macOS, Apple Silicon | `Flatnotes_1.24.0_aarch64.dmg` |
+| macOS, Apple Silicon | *not built for now, see the note below* |
 | macOS, Intel | `Flatnotes_1.24.0_x64.dmg` |
 | Linux (Debian/Ubuntu) | `Flatnotes_1.24.0_amd64.deb` |
 | Linux (any distribution) | `Flatnotes_1.24.0_amd64.AppImage` |
+
+> [!NOTE]
+> **No Apple Silicon installer for now.** GitHub's build machines for Apple Silicon Macs were unavailable for several days, and the desktop release cannot be published without all of its builds. Until they are back, releases contain the Windows, Linux and macOS Intel installers only. The last Apple Silicon installer is in release `desktop-v1.22.0`. On an Apple Silicon Mac you can also use the macOS Intel installer (`x64`), which macOS runs through Rosetta 2 (not tested on our side), or the Docker edition in your browser. The Apple Silicon build will return when the machines are available again.
 
 **First run:** the installers are not code-signed, so your OS asks for approval once:
 - **Windows:** SmartScreen → More info → Run anyway. No admin rights needed.

@@ -9,6 +9,13 @@ approve the app once. This is expected.
 Pick the file for your Mac: `aarch64` for Apple Silicon (M1 and later), `x64`
 for Intel. Apple menu > About This Mac shows which one you have.
 
+**Apple Silicon installers are paused for now.** GitHub's build machines for
+Apple Silicon were unavailable for days, so recent releases only have the `x64`
+file. The last `aarch64` installer is in release `desktop-v1.22.0`. On an Apple
+Silicon Mac the `x64` installer should also work, because macOS runs Intel apps
+through Rosetta 2 (it asks to install Rosetta the first time; we have not tested
+this ourselves). The Docker edition in a browser is the other option.
+
 1. Open the `.dmg` and drag Flatnotes into Applications.
 2. Open Flatnotes from Applications. macOS says it cannot verify the app.
    Click **Done** (not Move to Bin).

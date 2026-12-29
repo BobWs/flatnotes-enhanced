@@ -2,9 +2,14 @@ name: Desktop
 
 # Builds, tests and packages the desktop app on Linux, Windows and macOS.
 # Push a tag like desktop-v1.24.0 to also create a draft GitHub release.
+# macOS Apple Silicon (arm64) is not built for now: see docs/desktop/STATUS.md.
 on:
   workflow_dispatch:
     inputs:
+      include_macos_arm64:
+        description: Also build the Apple Silicon (macos-arm64) app. Off by default, see STATUS.md
+        type: boolean
+        default: false
       macos_arm64_runner:
         description: Runner for the Apple Silicon build (macos-14 is an alternative)
         default: macos-15
@@ -36,12 +41,14 @@ defaults:
     shell: bash
 
 jobs:
-  # Chooses the builds. The macOS arm64 build is left out of pull requests
-  # (temporary): GitHub's macOS arm64 runners are often unavailable, which
-  # kept pull requests from merging. It runs on tags and manual starts, and
-  # `release` needs `build`, so a draft release still waits for it. Remove the
-  # `select` at the end of the jq program when GitHub's capacity is back to
-  # normal. A job-level `if` cannot do this: it cannot read the matrix.
+  # Chooses the builds. The macOS arm64 build is switched off (temporary):
+  # GitHub's macOS arm64 runners were unavailable for days, which kept pull
+  # requests from merging and a release from being created (`release` needs
+  # every `build` job). It only runs when a manual start sets
+  # `include_macos_arm64`, which is how to check whether capacity is back.
+  # To build it on tags and pull requests again, delete the `select` at the end
+  # of the jq program. A job-level `if` cannot do this: it cannot read the
+  # matrix.
   plan:
     name: plan
     runs-on: ubuntu-22.04
@@ -50,11 +57,11 @@ jobs:
     steps:
       - id: matrix
         env:
-          EVENT: ${{ github.event_name }}
+          INCLUDE_ARM64: ${{ inputs.include_macos_arm64 || 'false' }}
           # macos-14 is an alternative when GitHub cannot provide macos-15.
           ARM64_RUNNER: ${{ inputs.macos_arm64_runner || 'macos-15' }}
         run: |
-          matrix=$(jq -nc --arg event "$EVENT" --arg arm64 "$ARM64_RUNNER" '
+          matrix=$(jq -nc --arg include_arm64 "$INCLUDE_ARM64" --arg arm64 "$ARM64_RUNNER" '
             [
               # Built on the oldest supported Ubuntu so the packages also run
               # on newer releases. The app needs a display, even on a runner
@@ -84,7 +91,7 @@ jobs:
                 artifacts: "desktop/src-tauri/target/release/bundle/dmg/*.dmg"
               }
             ]
-            | map(select($event != "pull_request" or .name != "macos-arm64"))
+            | map(select($include_arm64 == "true" or .name != "macos-arm64"))
             | {include: .}
           ')
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
