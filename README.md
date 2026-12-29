@@ -54,7 +54,12 @@ Flatnotes-Enhanced elevates the original Flatnotes into a powerful, customizable
 
 ---
 
-## 🆕 What's New in v1.24.0
+## 🆕 What's New in v1.24.1
+
+- **Fit columns fits the text** – It now measures each cell in the font it is shown in (bold, italic, font and size), so text is no longer cut off after fitting. Select one or more columns to fit only those; with nothing selected it fits all columns.
+- **Reset fill works on columns and rows** – Select a column or row and press None (fill) or the text-colour reset to clear every cell in it, also cells that had their own colour and cells coloured through the crossing row or column.
+
+### v1.24.0
 
 - **Select like in Excel** – Click a cell, a column letter or a row number; Shift+click or drag for a block, several columns or several rows. Fill, colors, bold, italic, font, size, wrap, alignment and number format apply to the whole selection, so the old *Apply to* switch is gone. Ctrl+A selects everything.
 - **Keyboard and clipboard** – Arrow keys, Shift+arrows, Tab and Enter move around; typing replaces a cell; Delete empties the selection; Ctrl+C, Ctrl+X and Ctrl+V copy, cut and paste blocks (also to and from Excel and Google Sheets).
@@ -512,11 +517,11 @@ Flatnotes-Enhanced is also available as a **standalone desktop app** for Windows
 
 | System | File |
 |--------|------|
-| Windows 10 and 11 | `Flatnotes_1.24.0_x64-setup.exe` |
+| Windows 10 and 11 | `Flatnotes_1.24.1_x64-setup.exe` |
 | macOS, Apple Silicon | *not built for now, see the note below* |
-| macOS, Intel | `Flatnotes_1.24.0_x64.dmg` |
-| Linux (Debian/Ubuntu) | `Flatnotes_1.24.0_amd64.deb` |
-| Linux (any distribution) | `Flatnotes_1.24.0_amd64.AppImage` |
+| macOS, Intel | `Flatnotes_1.24.1_x64.dmg` |
+| Linux (Debian/Ubuntu) | `Flatnotes_1.24.1_amd64.deb` |
+| Linux (any distribution) | `Flatnotes_1.24.1_amd64.AppImage` |
 
 > [!NOTE]
 > **No Apple Silicon installer for now.** GitHub's build machines for Apple Silicon Macs were unavailable for several days, and the desktop release cannot be published without all of its builds. Until they are back, releases contain the Windows, Linux and macOS Intel installers only. The last Apple Silicon installer is in release `desktop-v1.22.0`. On an Apple Silicon Mac you can also use the macOS Intel installer (`x64`), which macOS runs through Rosetta 2 (not tested on our side), or the Docker edition in your browser. The Apple Silicon build will return when the machines are available again.
@@ -542,6 +547,7 @@ Flatnotes-Enhanced is also available as a **standalone desktop app** for Windows
 ## Tags
 
 - `latest` – newest version (multi-arch: `linux/amd64` + `linux/arm64`)
+- `v1.24.1` – Spreadsheet: Fit columns measures real text, reset fill on columns and rows
 - `v1.24.0` – Spreadsheet selection (ranges, columns, rows), copy and paste, Alt+Enter line breaks
 - `v1.23.0` – Spreadsheet ribbon, readable text colors, wrap text
 - `v1.22.1` – Dark-theme tint fix for spreadsheets
