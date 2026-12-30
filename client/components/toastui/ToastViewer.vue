@@ -18,6 +18,7 @@ import { stripFrontmatterEnabled, loadFrontmatterPrefs } from "../../frontmatter
 import { findSpreadsheetBlocks, parseSpreadsheetJson, replaceSpreadsheetBlock } from "./markdownSpreadsheet.js";
 import { findMarkdownTables, parseMarkdownTable, replaceMarkdownTable } from "./markdownTable.js";
 import { findTasksBody, isTasksNote, parseTasks, replaceTasksBody, taskStats, toggleTaskLine } from "./markdownTasks.js";
+import { getHideDone, setHideDone } from "./tasksPrefs.js";
 
 const props = defineProps({
   initialValue: String,
@@ -560,6 +561,8 @@ function closeTasksEditor() {
   tasksEditor.app.unmount();
   tasksEditor.host.remove();
   tasksEditor = null;
+  // "Hide done" may have been changed in the editor
+  if (viewerElement.value) processTasksNote(viewerElement.value);
 }
 
 function openTasksEditor() {
@@ -572,6 +575,7 @@ function openTasksEditor() {
     render: () =>
       h(TaskEditorModal, {
         tasks: state.tasks,
+        noteKey: props.title,
         saving: state.saving,
         error: state.error,
         onSave: (data) => saveTasks(body.text, state, data),
@@ -684,6 +688,19 @@ function bindTaskToggles(contents, markdown) {
 const META_PRIORITY = /(^|\s)!(high|med|low)(?=\s|$)/i;
 const META_DUE = /(^|\s)due:(\d{4}-\d{2}-\d{2})(?=\s|$)/;
 
+// Hides finished tasks that have no open subtask left; returns how many were hidden.
+function applyHideDone(contents, hide) {
+  contents.querySelectorAll('.ft-task-hidden').forEach((li) => li.classList.remove('ft-task-hidden'));
+  if (!hide) return 0;
+  let hidden = 0;
+  contents.querySelectorAll('li.task-list-item.checked').forEach((li) => {
+    if (li.querySelector('li.task-list-item:not(.checked), li.task-custom:not([data-task-icon="-"])')) return;
+    li.classList.add('ft-task-hidden');
+    hidden++;
+  });
+  return hidden;
+}
+
 function processTasksNote(el) {
   el.querySelector('.ft-tasks-bar')?.remove();
   const markdown = currentMarkdown || props.initialValue || '';
@@ -715,19 +732,37 @@ function processTasksNote(el) {
   }
   contents.prepend(bar);
   decorateTaskMeta(contents);
+
+  if (done) {
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'ft-tasks-edit';
+    let hide = getHideDone(props.title);
+    const refresh = () => {
+      const hidden = applyHideDone(contents, hide);
+      toggle.textContent = hide ? `Show done${hidden ? ` (${hidden})` : ''}` : 'Hide done';
+    };
+    toggle.addEventListener('click', () => {
+      hide = !hide;
+      setHideDone(props.title, hide);
+      refresh();
+    });
+    bar.insertBefore(toggle, bar.querySelector('.ft-tasks-edit'));
+    refresh();
+  }
 }
 
 // Turns "!high" and "due:2027-01-15" in the rendered task text into chips.
 function decorateTaskMeta(root) {
   const today = new Date().toLocaleDateString('sv'); // YYYY-MM-DD
   root.querySelectorAll('li').forEach((li) => {
-    const hosts = [li, ...li.querySelectorAll(':scope > p')];
+    const hosts = [li, li.querySelector(':scope > p')].filter(Boolean);
     let priority = null;
     let due = null;
     let host = null;
+    let lineEnd = null; // where the first line of the task ends: the chips go there, not after text under it
     hosts.forEach((candidate) => {
-      candidate.childNodes.forEach((node) => {
-        if (node.nodeType !== Node.TEXT_NODE) return;
+      const stripped = (node) => {
         const before = node.textContent;
         let after = before
           .replace(META_PRIORITY, (_, lead, p) => { priority = p.toLowerCase(); return lead; })
@@ -736,7 +771,22 @@ function decorateTaskMeta(root) {
         after = after.replace(/\s{2,}/g, ' ');
         node.textContent = node.nextSibling ? after : after.trimEnd();
         host = candidate;
-      });
+      };
+      for (const node of Array.from(candidate.childNodes)) {
+        if (node.nodeName === 'BR') {
+          lineEnd = node;
+          break;
+        }
+        if (node.nodeType !== Node.TEXT_NODE) continue;
+        const newline = node.textContent.indexOf('\n');
+        if (newline < 0) {
+          stripped(node);
+          continue;
+        }
+        lineEnd = node.splitText(newline);
+        stripped(node);
+        break;
+      }
     });
     if (!host || (!priority && !due)) return;
     const meta = document.createElement('span');
@@ -754,7 +804,7 @@ function decorateTaskMeta(root) {
       chip.textContent = '📅 ' + due;
       meta.appendChild(chip);
     }
-    host.insertBefore(meta, host.querySelector(':scope > ul, :scope > ol'));
+    host.insertBefore(meta, lineEnd?.parentNode === host ? lineEnd : host.querySelector(':scope > ul, :scope > ol'));
   });
 }
 
@@ -1251,6 +1301,7 @@ body.dark .ft-spreadsheet-error {
 .ft-tasks-edit { padding: 0.1rem 0.6rem; font-size: 0.75rem; color: rgb(var(--theme-text));
   background: rgb(var(--theme-background-elevated)); border: 1px solid rgb(var(--theme-border));
   border-radius: 0.375rem; cursor: pointer; }
+.ft-task-hidden { display: none; }
 .ft-tasks-msg { font-size: 0.75rem; color: #e11d48; }
 .ft-tasks-note li.task-list-item { position: relative; }
 .ft-task-hit { position: absolute; left: 0; top: 0; width: 24px; height: 22px; padding: 0; border: 0;

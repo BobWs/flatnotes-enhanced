@@ -54,7 +54,7 @@
           </select>
           <button class="tsk-btn" title="Sort the active group: open first, then due date, then priority" @click="sortGroup">Sort group</button>
           <span class="tsk-sep"></span>
-          <button class="tsk-btn" :class="{ 'tsk-btn--on': hideDone }" title="Hide completed tasks" @click="hideDone = !hideDone">Hide done</button>
+          <button class="tsk-btn" :class="{ 'tsk-btn--on': hideDone }" title="Hide completed tasks" @click="toggleHideDone">Hide done</button>
           <button class="tsk-btn" title="Collapse or expand all groups" @click="toggleAllGroups">Collapse all</button>
         </div>
 
@@ -175,10 +175,13 @@
 import { computed, nextTick, onMounted, ref } from "vue";
 
 import { STATUSES, isCancelled, isDone, parseTasks, taskStats, toggledStatus } from "./markdownTasks.js";
+import { getHideDone, setHideDone } from "./tasksPrefs.js";
 
 const props = defineProps({
   // { items: object[], indent: string } as returned by parseTasks()
   tasks: { type: Object, required: true },
+  // Title of the note, to remember "Hide done" for it
+  noteKey: { type: String, default: "" },
   saving: { type: Boolean, default: false },
   error: { type: String, default: "" },
 });
@@ -198,7 +201,7 @@ const activeId = ref(null);
 const notice = ref("");
 const confirmingDiscard = ref(false);
 const listEl = ref(null);
-const hideDone = ref(false);
+const hideDone = ref(getHideDone(props.noteKey));
 const collapsed = ref(new Set());
 const dropId = ref(null);
 let dragId = null;
@@ -425,6 +428,10 @@ function deleteGroup() {
 function toggleGroup(id) {
   if (collapsed.value.has(id)) collapsed.value.delete(id);
   else collapsed.value.add(id);
+}
+function toggleHideDone() {
+  hideDone.value = !hideDone.value;
+  setHideDone(props.noteKey, hideDone.value);
 }
 function toggleAllGroups() {
   const heads = items.value.filter((x) => x.type === "heading");

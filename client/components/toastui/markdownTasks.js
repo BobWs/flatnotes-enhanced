@@ -34,6 +34,9 @@ export const STATUSES = [
   { v: ">", label: "Deferred" },
 ];
 
+/** The text a new tasks note starts with. */
+export const NEW_TASKS_NOTE = "---\ntype: tasks\n---\n## To do\n- [ ] First task\n";
+
 let uid = 0;
 const newId = () => "t" + ++uid;
 
@@ -42,6 +45,40 @@ export function isTasksNote(markdown) {
   const fm = findFrontmatter(markdown);
   return !!fm && fm.fence === "---" && fm.lines.some((l) => TYPE_TASKS_RE.test(l.trim()));
 }
+
+/**
+ * Marks a note as a tasks note: adds `type: tasks` to its frontmatter, or puts a
+ * new frontmatter block at the top. A `type:` line that says something else is
+ * replaced. The note's own line endings are kept.
+ */
+export function makeTasksNote(markdown) {
+  const nl = markdown.includes("\r\n") ? "\r\n" : "\n";
+  const fm = findFrontmatter(markdown);
+  if (!fm || fm.fence !== "---") return "---" + nl + "type: tasks" + nl + "---" + nl + markdown;
+  const raw = markdown.split("\n");
+  const cr = raw[fm.startLine].endsWith("\r") ? "\r" : "";
+  const at = fm.lines.findIndex((l) => /^type:/i.test(l.trim()));
+  if (at >= 0) raw[fm.startLine + 1 + at] = "type: tasks" + cr;
+  else raw.splice(fm.startLine + 1, 0, "type: tasks" + cr);
+  return raw.join("\n");
+}
+
+/**
+ * Turns a tasks note back into a normal note: removes the `type: tasks` line, and
+ * the frontmatter block with it when nothing else is left in it.
+ */
+export function unmakeTasksNote(markdown) {
+  const fm = isTasksNote(markdown) ? findFrontmatter(markdown) : null;
+  if (!fm) return markdown;
+  const raw = markdown.split("\n");
+  const at = fm.lines.findIndex((l) => TYPE_TASKS_RE.test(l.trim()));
+  raw.splice(fm.startLine + 1 + at, 1);
+  if (fm.lines.length === 1) raw.splice(fm.startLine, 2);
+  return raw.join("\n");
+}
+
+/** True when some line looks like a task, so a normal note could become a tasks note. */
+export const hasTaskLines = (markdown) => /^[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+\[.\]/m.test(markdown);
 
 /** @returns {{startLine:number,endLine:number,text:string}} body after the frontmatter */
 export function findTasksBody(markdown) {

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   isTasksNote, findTasksBody, parseTasks, serializeTasks, replaceTasksBody, taskStats,
-  toggleTaskLine, toggledStatus, isDone, STATUSES,
+  toggleTaskLine, toggledStatus, isDone, STATUSES, makeTasksNote, unmakeTasksNote, hasTaskLines, NEW_TASKS_NOTE,
 } from "../components/toastui/markdownTasks.js";
 
 const NOTE = [
@@ -141,4 +141,40 @@ test("status helpers", () => {
   assert.equal(toggledStatus(">"), "x");
   assert.equal(toggledStatus("X"), " ");
   assert.ok(isDone({ status: "X" }) && !isDone({ status: "-" }));
+});
+
+test("making a note a tasks note adds the frontmatter and undoing it restores the note", () => {
+  const cases = [
+    "# Shopping\n- [ ] milk\n",
+    "- [ ] milk",
+    "",
+    "#pin\n\n# List\n- [ ] a\r\n",
+    "# CRLF\r\n- [ ] a\r\n",
+  ];
+  for (const md of cases) {
+    const made = makeTasksNote(md);
+    assert.ok(isTasksNote(made), JSON.stringify(md));
+    assert.equal(unmakeTasksNote(made), md, JSON.stringify(md));
+    assert.equal(makeTasksNote(made), made, "making it twice changes nothing");
+  }
+  assert.equal(makeTasksNote("a\r\nb"), "---\r\ntype: tasks\r\n---\r\na\r\nb");
+});
+
+test("an existing frontmatter block gets the type line, other lines stay", () => {
+  const md = "#pin\n---\ntitle: Groceries\n---\n- [ ] a\n";
+  const made = makeTasksNote(md);
+  assert.equal(made, "#pin\n---\ntype: tasks\ntitle: Groceries\n---\n- [ ] a\n");
+  assert.equal(unmakeTasksNote(made), md);
+  const other = "---\ntype: notes\nx: 1\n---\nbody";
+  assert.equal(makeTasksNote(other), "---\ntype: tasks\nx: 1\n---\nbody");
+  const crlf = "---\r\ntitle: a\r\n---\r\nbody";
+  assert.equal(makeTasksNote(crlf), "---\r\ntype: tasks\r\ntitle: a\r\n---\r\nbody");
+  assert.equal(unmakeTasksNote("plain"), "plain");
+});
+
+test("task lines are recognised, and the starter note is a tasks note", () => {
+  assert.ok(hasTaskLines("text\n  - [ ] a") && hasTaskLines("1. [x] a") && hasTaskLines("* [/] a"));
+  assert.ok(!hasTaskLines("- item\n[ ] not a list\ntext - [ ] mid line"));
+  assert.ok(isTasksNote(NEW_TASKS_NOTE));
+  assert.equal(taskStats(parseTasks(findTasksBody(NEW_TASKS_NOTE).text).items).total, 1);
 });
