@@ -1,7 +1,7 @@
 name: Desktop
 
 # Builds, tests and packages the desktop app on Linux, Windows and macOS.
-# Push a tag like desktop-v1.24.1 to also create a draft GitHub release.
+# Push a tag like desktop-v1.25.0 to also create a draft GitHub release.
 # macOS Apple Silicon (arm64) is not built for now: see docs/desktop/STATUS.md.
 on:
   workflow_dispatch:

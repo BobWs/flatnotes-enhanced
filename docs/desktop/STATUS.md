@@ -89,6 +89,13 @@ and returns 412 if the note changed; `GET /api/config` returns
   `run-file-chooser` with the system's file chooser (the page's types, then
   "All files"); WebKitGTK's own dialog has no "All files" choice.
 
+- Version 1.25.0: tasks notes, client only (no server or desktop changes). Code in
+  `client/components/toastui/`: `markdownTasks.js` (pure parser, lossless serializer,
+  stale-content guard, make/unmake `type: tasks`), `TaskEditorModal.vue`, `tasksPrefs.js`
+  (Hide done per note, localStorage), and the "Tasks notes" section of `ToastViewer.vue`
+  (bar, chips, ticking via the tasks parser, modal mount). `frontmatter.js` exports
+  `findFrontmatter()`. Ticking only works on tasks notes; normal notes still toggle in edit
+  mode only. User guide: `docs/tasks.md`.
 - Version 1.24.1: spreadsheet fixes, client only. `writeStyle` now goes through
   `writeLayeredStyle` (`spreadsheetSelection.js`): a write to whole columns or rows
   also drops the cells' own entries inside them; for fill and text colour (`CASCADE_SLOTS`)

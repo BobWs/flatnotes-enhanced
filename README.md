@@ -54,7 +54,12 @@ Flatnotes-Enhanced elevates the original Flatnotes into a powerful, customizable
 
 ---
 
-## 🆕 What's New in v1.24.1
+## 🆕 What's New in v1.25.0
+
+- **Tasks notes** – A note with `type: tasks` in its header becomes a task list: progress bar, priority (`!high`) and due-date (`due:2027-01-15`) chips, clickable checkboxes and status icons (open, in progress, done, cancelled, deferred), and an **Edit tasks** window to add, move, group, sort and reorder tasks by drag and drop. Create one with **New Note > Tasks note**, or press **Tasks** on a note that has task lines. It stays plain Markdown. See [docs/tasks.md](docs/tasks.md).
+- **Hide done** – Hide finished tasks in a tasks note; remembered per note.
+
+### v1.24.1
 
 - **Fit columns fits the text** – It now measures each cell in the font it is shown in (bold, italic, font and size), so text is no longer cut off after fitting. Select one or more columns to fit only those; with nothing selected it fits all columns.
 - **Reset fill works on columns and rows** – Select a column or row and press None (fill) or the text-colour reset to clear every cell in it, also cells that had their own colour and cells coloured through the crossing row or column.
@@ -125,6 +130,7 @@ Flatnotes-Enhanced elevates the original Flatnotes into a powerful, customizable
 | Callout Blocks | Obsidian-style callouts (`> [!note]`) with custom colors and icons. |
 | Header Colors | Custom colors for H1-H6, with per-header enable/disable. |
 | Table Styling | Custom header colors and zebra striping. |
+| Tasks Notes | Task lists in plain Markdown with progress, due dates, priorities and an edit window (`docs/tasks.md`). |
 | Spreadsheets | Editable spreadsheet blocks with formulas, column types and CSV import (`docs/spreadsheets.md`). |
 | Table Editor | Edit Markdown tables in a grid: rows, columns, alignment, sort, paste from Excel. |
 | Quote Styling | Custom border and background colors (separate for light/dark mode). |
@@ -517,11 +523,11 @@ Flatnotes-Enhanced is also available as a **standalone desktop app** for Windows
 
 | System | File |
 |--------|------|
-| Windows 10 and 11 | `Flatnotes_1.24.1_x64-setup.exe` |
+| Windows 10 and 11 | `Flatnotes_1.25.0_x64-setup.exe` |
 | macOS, Apple Silicon | *not built for now, see the note below* |
-| macOS, Intel | `Flatnotes_1.24.1_x64.dmg` |
-| Linux (Debian/Ubuntu) | `Flatnotes_1.24.1_amd64.deb` |
-| Linux (any distribution) | `Flatnotes_1.24.1_amd64.AppImage` |
+| macOS, Intel | `Flatnotes_1.25.0_x64.dmg` |
+| Linux (Debian/Ubuntu) | `Flatnotes_1.25.0_amd64.deb` |
+| Linux (any distribution) | `Flatnotes_1.25.0_amd64.AppImage` |
 
 > [!NOTE]
 > **No Apple Silicon installer for now.** GitHub's build machines for Apple Silicon Macs were unavailable for several days, and the desktop release cannot be published without all of its builds. Until they are back, releases contain the Windows, Linux and macOS Intel installers only. The last Apple Silicon installer is in release `desktop-v1.22.0`. On an Apple Silicon Mac you can also use the macOS Intel installer (`x64`), which macOS runs through Rosetta 2 (not tested on our side), or the Docker edition in your browser. The Apple Silicon build will return when the machines are available again.
@@ -547,6 +553,7 @@ Flatnotes-Enhanced is also available as a **standalone desktop app** for Windows
 ## Tags
 
 - `latest` – newest version (multi-arch: `linux/amd64` + `linux/arm64`)
+- `v1.25.0` – Tasks notes (progress bar, due dates, priorities, Edit tasks window)
 - `v1.24.1` – Spreadsheet: Fit columns measures real text, reset fill on columns and rows
 - `v1.24.0` – Spreadsheet selection (ranges, columns, rows), copy and paste, Alt+Enter line breaks
 - `v1.23.0` – Spreadsheet ribbon, readable text colors, wrap text

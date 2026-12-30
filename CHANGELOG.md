@@ -13,6 +13,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.25.0] - 2026-12-30
+
+### Added
+- Tasks notes: a note with `type: tasks` in its frontmatter is shown as a task list with a progress bar, priority (`!high`, `!med`, `!low`) and due-date (`due:YYYY-MM-DD`) chips, clickable checkboxes and status icons, and an **Edit tasks** window. Statuses are Open `[ ]`, In progress `[/]`, Done `[x]`, Cancelled `[-]` and Deferred `[>]`; cancelled tasks are left out of the progress count. Headings are groups, indented tasks are subtasks, and text on the lines under a task stays with it. See `docs/tasks.md`
+- The Edit tasks window: add, delete, move (buttons, Alt+Up/Down, drag and drop), indent, groups, status, priority, due date, sort group, undo and redo, paste a list to add many tasks, Ctrl+Enter to save. Only tasks you change are rewritten, and a note that changed meanwhile is never overwritten
+- Ticking a task in the rendered tasks note saves it at once, with the usual conflict dialog when the note changed elsewhere
+- **New Note > Tasks note**, and a **Tasks** button on notes that have task lines (or already are tasks notes) to switch the note on or off
+- **Hide done** for tasks notes, remembered per note in the browser and shared by the rendered note and the Edit tasks window
+
+### Changed
+- The frontmatter of a tasks note is always hidden in the rendered note, in previews and on shared notes
+
+---
+
 ## [1.24.1] - 2026-12-29
 
 ### Fixed
