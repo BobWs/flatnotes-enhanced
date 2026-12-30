@@ -1,0 +1,209 @@
+/**
+ * markdownTasks.js
+ *
+ * Pure helpers for parsing, serializing and replacing the body of a dedicated
+ * tasks note (a note whose frontmatter says `type: tasks`). Mirrors
+ * markdownTable.js: nothing is written back unless the note still equals what
+ * the editor opened (expectedText).
+ *
+ * Line grammar (everything else is kept verbatim as a "raw" item):
+ *   ## Heading                              -> { type: "heading" }
+ *   - [ ] text !high due:2027-01-15         -> { type: "task" }  (indent = subtask)
+ *     more text on the next line            -> kept with the task (task.notes)
+ * Status is the character inside the brackets, see STATUSES.
+ */
+
+import { findFrontmatter } from "../../frontmatter.js";
+
+const FENCE_RE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
+const HEADING_RE = /^( {0,3})(#{1,6})[ \t]+(.*?)[ \t]*$/;
+const TASK_RE = /^([ \t]*)([-*+]|\d{1,9}[.)])[ \t]+\[(.)\](?:[ \t]+(.*))?$/;
+const TOGGLE_RE = /^([ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+\[)(.)(\].*)$/;
+const PRIORITY_RE = /(^|\s)!(high|med|low)(?=\s|$)/i;
+const DUE_RE = /(^|\s)due:(\d{4}-\d{2}-\d{2})(?=\s|$)/;
+// Lines that start their own block (quote, table, rule) and so never continue a task.
+const BLOCK_START_RE = /^[ \t]{0,3}(?:>|\||(?:-{3,}|\*{3,}|_{3,})[ \t]*$)/;
+const TYPE_TASKS_RE = /^type:\s*["']?tasks["']?\s*$/i;
+
+/** The statuses the editor offers. Markers match the custom task icons. */
+export const STATUSES = [
+  { v: " ", label: "Open" },
+  { v: "/", label: "In progress" },
+  { v: "x", label: "Done" },
+  { v: "-", label: "Cancelled" },
+  { v: ">", label: "Deferred" },
+];
+
+let uid = 0;
+const newId = () => "t" + ++uid;
+
+/** True when the note's frontmatter declares `type: tasks`. */
+export function isTasksNote(markdown) {
+  const fm = findFrontmatter(markdown);
+  return !!fm && fm.fence === "---" && fm.lines.some((l) => TYPE_TASKS_RE.test(l.trim()));
+}
+
+/** @returns {{startLine:number,endLine:number,text:string}} body after the frontmatter */
+export function findTasksBody(markdown) {
+  const raw = markdown.split("\n");
+  const fm = findFrontmatter(markdown);
+  const startLine = fm ? fm.endLine : 0;
+  const text = raw
+    .slice(startLine)
+    .map((l) => l.replace(/\r$/, ""))
+    .join("\n");
+  return { startLine, endLine: raw.length, text };
+}
+
+function indentWidth(s) {
+  let w = 0;
+  for (const ch of s) w += ch === "\t" ? 4 : 1;
+  return w;
+}
+
+const sigOf = (it) =>
+  JSON.stringify([it.type, it.text, it.level, it.status, it.depth, it.priority, it.due, it.bullet]);
+
+function extractTokens(text) {
+  let priority = null;
+  let due = null;
+  let rest = text;
+  rest = rest.replace(PRIORITY_RE, (_, lead, p) => {
+    priority = p.toLowerCase();
+    return lead;
+  });
+  rest = rest.replace(DUE_RE, (_, lead, d) => {
+    due = d;
+    return lead;
+  });
+  return { text: rest.replace(/\s{2,}/g, " ").trim(), priority, due };
+}
+
+/**
+ * @returns {{items: object[], indent: string}}
+ *   item: { id, line, type: "heading"|"task"|"raw", ... }
+ *   task: { text, status, depth, bullet, priority, due, notes }
+ *   heading: { text, level }   raw: { text, fence? }
+ */
+export function parseTasks(text) {
+  const lines = text.split("\n");
+  const items = [];
+  const stack = [];
+  let fence = null;
+  let indent = "  ";
+  let indentSeen = false;
+  let last = null; // the task that following text lines continue
+  lines.forEach((line, i) => {
+    const base = { id: newId(), line: i };
+    const fm = FENCE_RE.exec(line);
+    if (fm) {
+      last = null;
+      if (!fence) fence = { char: fm[1][0], len: fm[1].length };
+      else if (fm[1][0] === fence.char && fm[1].length >= fence.len && fm[2].trim() === "") fence = null;
+      items.push({ ...base, type: "raw", text: line, fence: true });
+      return;
+    }
+    if (fence) {
+      items.push({ ...base, type: "raw", text: line, fence: true });
+      return;
+    }
+    const h = HEADING_RE.exec(line);
+    if (h) {
+      stack.length = 0;
+      last = null;
+      const head = { ...base, type: "heading", level: h[2].length, text: h[3], src: line };
+      head.sig = sigOf(head);
+      items.push(head);
+      return;
+    }
+    const t = TASK_RE.exec(line);
+    if (t) {
+      const w = indentWidth(t[1]);
+      while (stack.length && stack[stack.length - 1] >= w) stack.pop();
+      const depth = stack.length;
+      stack.push(w);
+      if (!indentSeen && depth > 0) {
+        indent = t[1];
+        indentSeen = true;
+      }
+      const tok = extractTokens(t[4] ?? "");
+      const task = { ...base, type: "task", depth, bullet: t[2], status: t[3], ...tok, notes: [] };
+      task.src = line;
+      task.sig = sigOf(task);
+      items.push(task);
+      last = task;
+      return;
+    }
+    if (line.trim() === "") {
+      last = null;
+    } else {
+      // Text on the lines right under a task continues that task (as Markdown renders it).
+      if (last && !BLOCK_START_RE.test(line)) {
+        last.notes.push(line);
+        return;
+      }
+      stack.length = 0;
+      last = null;
+    }
+    items.push({ ...base, type: "raw", text: line });
+  });
+  return { items, indent };
+}
+
+export const isDone = (item) => item.status === "x" || item.status === "X";
+export const isCancelled = (item) => item.status === "-";
+
+/** The status a click on the checkbox gives: done and cancelled go back to open, anything else is done. */
+export const toggledStatus = (status) => (status === "x" || status === "X" || status === "-" ? " " : "x");
+
+/** @returns {string[]} lines (no trailing newline handling: raw blanks round-trip) */
+export function serializeTasks({ items, indent = "  " }) {
+  return items.flatMap((it) => {
+    if (it.type === "raw") return [it.text];
+    if (it.src !== undefined && it.sig === sigOf(it)) return [it.src, ...(it.notes ?? [])]; // untouched: keep verbatim
+    if (it.type === "heading") return ["#".repeat(it.level || 2) + " " + String(it.text ?? "").trim()];
+    const parts = [String(it.text ?? "").replace(/\r?\n/g, " ").trim()];
+    if (it.priority) parts.push("!" + it.priority);
+    if (it.due) parts.push("due:" + it.due);
+    const body = parts.filter(Boolean).join(" ");
+    return [
+      indent.repeat(it.depth || 0) + (it.bullet || "-") + " [" + (it.status || " ") + "]" + (body ? " " + body : ""),
+      ...(it.notes ?? []),
+    ];
+  });
+}
+
+/** Done / total over tasks. Cancelled tasks are left out of the total. */
+export function taskStats(items) {
+  const tasks = items.filter((i) => i.type === "task" && !isCancelled(i));
+  return { total: tasks.length, done: tasks.filter(isDone).length };
+}
+
+/**
+ * Replaces the note body. Returns null when the body no longer equals
+ * expectedText (the note changed), so a stale edit never overwrites content.
+ */
+export function replaceTasksBody(markdown, data, expectedText) {
+  const body = findTasksBody(markdown);
+  if (body.text !== expectedText) return null;
+  const raw = markdown.split("\n");
+  const crlf = raw.length > body.startLine && raw[body.startLine].endsWith("\r");
+  const fresh = serializeTasks(data).map((l, i, a) => (crlf && i < a.length - 1 ? l + "\r" : l));
+  return [...raw.slice(0, body.startLine), ...fresh].join("\n");
+}
+
+/**
+ * Toggles one task line (open or in progress -> done, done or cancelled -> open)
+ * without touching anything else. lineNo is relative to the whole note;
+ * expectedLine guards against a note that changed since it was read.
+ */
+export function toggleTaskLine(markdown, lineNo, expectedLine) {
+  const raw = markdown.split("\n");
+  const cr = raw[lineNo]?.endsWith("\r") ? "\r" : "";
+  const line = raw[lineNo]?.replace(/\r$/, "");
+  if (line == null || line !== expectedLine) return null;
+  const m = TOGGLE_RE.exec(line);
+  if (!m) return null;
+  raw[lineNo] = m[1] + toggledStatus(m[2]) + m[3] + cr;
+  return raw.join("\n");
+}

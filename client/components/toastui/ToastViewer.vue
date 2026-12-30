@@ -17,6 +17,7 @@ import { stripFrontmatter } from "../../frontmatter.js";
 import { stripFrontmatterEnabled, loadFrontmatterPrefs } from "../../frontmatterStore.js";
 import { findSpreadsheetBlocks, parseSpreadsheetJson, replaceSpreadsheetBlock } from "./markdownSpreadsheet.js";
 import { findMarkdownTables, parseMarkdownTable, replaceMarkdownTable } from "./markdownTable.js";
+import { findTasksBody, isTasksNote, parseTasks, replaceTasksBody, taskStats, toggleTaskLine } from "./markdownTasks.js";
 
 const props = defineProps({
   initialValue: String,
@@ -112,6 +113,7 @@ function runPostProcessors() {
   processCallouts(el);
   processDocumentLinks(el);
   processTaskIcons(el);
+  processTasksNote(el);
   processCollapsibleGroups(el, props.title || '');
   processCheckboxes(el);
   processCopyButtons(el);
@@ -537,6 +539,225 @@ function processDocumentLinks(el) {
   });
 }
 
+// ── Tasks notes ──────────────────────────────────────────────────────────────
+// A note whose frontmatter says `type: tasks` gets a progress bar, an "Edit
+// tasks" button (modal, saved like the table editor), priority and due chips,
+// and clickable checkboxes. The task lines are found by markdownTasks.js, which
+// knows about fenced code, so the n-th task shown is the n-th task parsed (the
+// checkboxes are left out when the two counts differ).
+
+const TaskEditorModal = defineAsyncComponent({
+  loader: () => import("./TaskEditorModal.vue"),
+  errorComponent: {
+    render: () => h("div", { class: "ft-spreadsheet-error" }, "The task editor could not be loaded."),
+  },
+});
+
+let tasksEditor = null; // { app, host }
+
+function closeTasksEditor() {
+  if (!tasksEditor) return;
+  tasksEditor.app.unmount();
+  tasksEditor.host.remove();
+  tasksEditor = null;
+}
+
+function openTasksEditor() {
+  if (tasksEditor) return;
+  const body = findTasksBody(currentMarkdown || props.initialValue || '');
+  const state = reactive({ tasks: parseTasks(body.text), saving: false, error: '' });
+  const host = document.createElement('div');
+  document.body.appendChild(host);
+  const app = createApp({
+    render: () =>
+      h(TaskEditorModal, {
+        tasks: state.tasks,
+        saving: state.saving,
+        error: state.error,
+        onSave: (data) => saveTasks(body.text, state, data),
+        onClose: closeTasksEditor,
+      }),
+  });
+  app.mount(host);
+  tasksEditor = { app, host };
+}
+
+async function saveTasks(expectedText, state, data) {
+  state.error = '';
+  const newMarkdown = replaceTasksBody(currentMarkdown || props.initialValue || '', data, expectedText);
+  if (newMarkdown === null) {
+    state.error = 'These tasks no longer match the note. Close the editor and reload the note.';
+    return;
+  }
+  state.saving = true;
+  try {
+    const saved = await persistMarkdown(newMarkdown, 'tasks');
+    closeTasksEditor();
+    viewerInstance.setMarkdown(displayMarkdown(newMarkdown));
+    setTimeout(runPostProcessors, 50);
+    emit("saved", saved);
+  } catch (error) {
+    if (error.conflict) closeTasksEditor();
+    else state.error = error.message;
+  } finally {
+    state.saving = false;
+  }
+}
+
+// Statuses the viewer draws as a task (a checkbox or one of the custom icons).
+const RENDERED_TASK_STATUS = new Set([' ', 'x', 'X', ...TASK_ICONS.map((i) => i.marker)]);
+
+function renderedTasks(markdown) {
+  const body = findTasksBody(markdown);
+  const tasks = parseTasks(body.text).items.filter((it) => it.type === 'task' && RENDERED_TASK_STATUS.has(it.status));
+  return { body, tasks };
+}
+
+function showTasksMessage(text) {
+  const bar = viewerElement.value?.querySelector('.ft-tasks-bar');
+  if (!bar) return;
+  bar.querySelector('.ft-tasks-msg')?.remove();
+  const msg = document.createElement('span');
+  msg.className = 'ft-tasks-msg';
+  msg.setAttribute('role', 'alert');
+  msg.textContent = text;
+  bar.appendChild(msg);
+  setTimeout(() => msg.remove(), 5000);
+}
+
+// Ticks or unticks the index-th task of the note and saves, checked against the
+// version this viewer last saw (a change made elsewhere shows the conflict dialog).
+async function toggleTaskAt(index) {
+  const markdown = currentMarkdown || props.initialValue || '';
+  const { body, tasks } = renderedTasks(markdown);
+  const task = tasks[index];
+  const newMarkdown = task && toggleTaskLine(markdown, body.startLine + task.line, task.src);
+  if (!newMarkdown) {
+    showTasksMessage('This task no longer matches the note. Reload the note and try again.');
+    return;
+  }
+  try {
+    const saved = await persistMarkdown(newMarkdown, 'task');
+    viewerInstance.setMarkdown(displayMarkdown(newMarkdown));
+    setTimeout(runPostProcessors, 50);
+    emit("saved", saved);
+  } catch (error) {
+    if (!error.conflict) showTasksMessage(error.message);
+  }
+}
+
+function bindTaskToggles(contents, markdown) {
+  const items = Array.from(contents.querySelectorAll('li.task-list-item, li.task-custom'))
+    .filter((li) => !li.closest('pre, .ft-spreadsheet-host'));
+  if (items.length !== renderedTasks(markdown).tasks.length) return;
+  items.forEach((li, index) => {
+    let target;
+    if (li.classList.contains('task-custom')) {
+      target = li.querySelector('.task-custom-icon');
+      if (!target || target.dataset.ftBound) return;
+      target.dataset.ftBound = '1';
+      target.classList.add('ft-task-icon-hit');
+      target.tabIndex = 0;
+    } else {
+      li.querySelector(':scope > .ft-task-hit')?.remove();
+      target = document.createElement('button');
+      target.type = 'button';
+      target.className = 'ft-task-hit';
+      li.prepend(target);
+    }
+    target.setAttribute('role', 'checkbox');
+    target.setAttribute('aria-checked', String(li.classList.contains('checked')));
+    target.setAttribute('aria-label', 'Toggle task');
+    target.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      toggleTaskAt(index);
+    });
+    target.addEventListener('keydown', (e) => {
+      if (e.key !== ' ' && e.key !== 'Enter') return;
+      e.preventDefault();
+      toggleTaskAt(index);
+    });
+  });
+}
+
+const META_PRIORITY = /(^|\s)!(high|med|low)(?=\s|$)/i;
+const META_DUE = /(^|\s)due:(\d{4}-\d{2}-\d{2})(?=\s|$)/;
+
+function processTasksNote(el) {
+  el.querySelector('.ft-tasks-bar')?.remove();
+  const markdown = currentMarkdown || props.initialValue || '';
+  const contents = el.querySelector('.toastui-editor-contents');
+  if (!contents || !isTasksNote(markdown)) return;
+  contents.classList.add('ft-tasks-note');
+
+  const { total, done } = taskStats(renderedTasks(markdown).tasks);
+  const bar = document.createElement('div');
+  bar.className = 'ft-tasks-bar';
+  const label = document.createElement('span');
+  label.className = 'ft-tasks-label';
+  label.textContent = `${done} of ${total} done`;
+  const track = document.createElement('div');
+  track.className = 'ft-tasks-track';
+  const fill = document.createElement('div');
+  fill.className = 'ft-tasks-fill';
+  fill.style.width = (total ? Math.round((done / total) * 100) : 0) + '%';
+  track.appendChild(fill);
+  bar.append(label, track);
+  if (props.title && !props.blocksReadonly) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'ft-tasks-edit';
+    button.textContent = '✏️ Edit tasks';
+    button.addEventListener('click', openTasksEditor);
+    bar.appendChild(button);
+    bindTaskToggles(contents, markdown);
+  }
+  contents.prepend(bar);
+  decorateTaskMeta(contents);
+}
+
+// Turns "!high" and "due:2027-01-15" in the rendered task text into chips.
+function decorateTaskMeta(root) {
+  const today = new Date().toLocaleDateString('sv'); // YYYY-MM-DD
+  root.querySelectorAll('li').forEach((li) => {
+    const hosts = [li, ...li.querySelectorAll(':scope > p')];
+    let priority = null;
+    let due = null;
+    let host = null;
+    hosts.forEach((candidate) => {
+      candidate.childNodes.forEach((node) => {
+        if (node.nodeType !== Node.TEXT_NODE) return;
+        const before = node.textContent;
+        let after = before
+          .replace(META_PRIORITY, (_, lead, p) => { priority = p.toLowerCase(); return lead; })
+          .replace(META_DUE, (_, lead, d) => { due = d; return lead; });
+        if (after === before) return;
+        after = after.replace(/\s{2,}/g, ' ');
+        node.textContent = node.nextSibling ? after : after.trimEnd();
+        host = candidate;
+      });
+    });
+    if (!host || (!priority && !due)) return;
+    const meta = document.createElement('span');
+    meta.className = 'ft-task-meta';
+    if (priority) {
+      const chip = document.createElement('span');
+      chip.className = 'ft-chip ft-chip--' + priority;
+      chip.textContent = priority === 'med' ? 'medium' : priority;
+      meta.appendChild(chip);
+    }
+    if (due) {
+      const open = !li.classList.contains('checked') && li.dataset.taskIcon !== '-';
+      const chip = document.createElement('span');
+      chip.className = 'ft-chip ft-chip--due' + (open && due < today ? ' ft-chip--late' : '');
+      chip.textContent = '📅 ' + due;
+      meta.appendChild(chip);
+    }
+    host.insertBefore(meta, host.querySelector(':scope > ul, :scope > ol'));
+  });
+}
+
 // ── Collapse state: Map<noteTitle, Set<groupKey>> ────────────────────────────
 // Persists which groups are collapsed across re-renders of the same note.
 // Keyed by note title so switching notes always starts fresh.
@@ -800,7 +1021,7 @@ let isSaving = false;
 
 /**
  * Returns the markdown string to send to the viewer.
- * Strips frontmatter when the user preference is on.
+ * Strips frontmatter when the user preference is on, and always for a tasks note.
  * currentMarkdown always holds the RAW content so checkbox line-index
  * calculations continue to map correctly to the file on disk.
  *
@@ -808,7 +1029,7 @@ let isSaving = false;
  * @returns {string}
  */
 function displayMarkdown(raw) {
-  return stripFrontmatterEnabled.value ? stripFrontmatter(raw) : raw;
+  return stripFrontmatterEnabled.value || isTasksNote(raw) ? stripFrontmatter(raw) : raw;
 }
 
 // Task line regex — matches both unordered and ordered list task items
@@ -956,6 +1177,7 @@ onMounted(async () => {
 onUnmounted(() => {
   unmountSpreadsheets(false);
   closeTableEditor();
+  closeTasksEditor();
 });
 </script>
 
@@ -1021,4 +1243,25 @@ body.dark .ft-spreadsheet-error {
 }
 
 
+/* Tasks notes */
+.ft-tasks-bar { display: flex; align-items: center; gap: 0.75rem; margin: 0 0 1rem; }
+.ft-tasks-label { font-size: 0.8rem; color: rgb(var(--theme-text-muted)); white-space: nowrap; }
+.ft-tasks-track { flex: 1; height: 6px; border-radius: 999px; background: rgb(var(--theme-border)); overflow: hidden; }
+.ft-tasks-fill { height: 100%; background: rgb(var(--theme-brand)); transition: width 0.2s; }
+.ft-tasks-edit { padding: 0.1rem 0.6rem; font-size: 0.75rem; color: rgb(var(--theme-text));
+  background: rgb(var(--theme-background-elevated)); border: 1px solid rgb(var(--theme-border));
+  border-radius: 0.375rem; cursor: pointer; }
+.ft-tasks-msg { font-size: 0.75rem; color: #e11d48; }
+.ft-tasks-note li.task-list-item { position: relative; }
+.ft-task-hit { position: absolute; left: 0; top: 0; width: 24px; height: 22px; padding: 0; border: 0;
+  background: transparent; cursor: pointer; pointer-events: auto; }
+.ft-task-hit:focus-visible, .ft-task-icon-hit:focus-visible { outline: 2px solid rgb(var(--theme-brand)); outline-offset: 1px; border-radius: 3px; }
+.ft-task-icon-hit { cursor: pointer; pointer-events: auto; }
+.ft-task-meta { margin-left: 0.5rem; white-space: nowrap; }
+.ft-chip { display: inline-block; margin-right: 0.3rem; padding: 0 0.45rem; font-size: 0.7rem;
+  border-radius: 999px; border: 1px solid rgb(var(--theme-border)); color: rgb(var(--theme-text-muted)); }
+.ft-chip--high { color: #e11d48; border-color: #e11d48; }
+.ft-chip--med  { color: #d97706; border-color: #d97706; }
+.ft-chip--low  { color: #0284c7; border-color: #0284c7; }
+.ft-chip--late { color: #e11d48; border-color: #e11d48; font-weight: 600; }
 </style>

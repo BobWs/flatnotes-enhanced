@@ -96,6 +96,7 @@ import ToastViewer from "./toastui/ToastViewer.vue";
 import { formatDateIso } from "../dateFormatter.js";
 import { stripFrontmatter } from "../frontmatter.js";
 import { truncateMarkdown } from "../previewTruncate.js";
+import { isTasksNote } from "./toastui/markdownTasks.js";
 import { stripFrontmatterEnabled, loadFrontmatterPrefs } from "../frontmatterStore.js";
 
 // ── Props ─────────────────────────────────────────────────────────────────────
@@ -141,7 +142,7 @@ const displayTitle = computed(() => {
 const truncatedContent = computed(() => {
   const raw = noteContent.value;
   if (!raw) return "";
-  const content = stripFrontmatterEnabled.value ? stripFrontmatter(raw) : raw;
+  const content = stripFrontmatterEnabled.value || isTasksNote(raw) ? stripFrontmatter(raw) : raw;
   return truncateMarkdown(content, 3000);
 });
 
