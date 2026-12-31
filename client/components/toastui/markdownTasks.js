@@ -339,3 +339,29 @@ export function taskMatches(task, filter, today) {
   const [y, m, d] = today.split("-").map(Number);
   return task.due >= today && task.due <= dayOf(new Date(y, m - 1, d + 6));
 }
+
+// Note text that would start a list, quote, table, heading, code block, rule or
+// setext underline when it sits on a line of its own gets a backslash first.
+const NOTE_BLOCK_RE = /^(?:[-*+](?:\s|$)|\d{1,9}[.)](?:\s|$)|[#>|]|`{3}|~{3}|=+\s*$|([-*_])\1{2,}\s*$)/;
+
+/**
+ * Adds one line of text under a task, below the task's own text lines and above
+ * its subtasks, indented to the task's text so it stays part of that task.
+ * bodyLine is the task's `line` from parseTasks and expectedSrc its source line;
+ * null is returned when the task no longer matches (the note changed) or the
+ * text is empty.
+ */
+export function addTaskNote(markdown, bodyLine, expectedSrc, text) {
+  const clean = String(text).replace(/\s+/g, " ").trim();
+  if (!clean) return null;
+  const body = findTasksBody(markdown);
+  const task = parseTasks(body.text).items.find((it) => it.type === "task" && it.line === bodyLine && it.src === expectedSrc);
+  if (!task) return null;
+  const m = /^([ \t]*)([-*+]|\d{1,9}[.)])[ \t]+/.exec(task.src);
+  const indent = m[1] + " ".repeat(m[2].length + 1);
+  const raw = markdown.split("\n");
+  const at = body.startLine + task.line + 1 + task.notes.length;
+  const cr = raw[body.startLine + task.line].endsWith("\r") ? "\r" : "";
+  raw.splice(at, 0, indent + (NOTE_BLOCK_RE.test(clean) ? "\\" : "") + clean + cr);
+  return raw.join("\n");
+}

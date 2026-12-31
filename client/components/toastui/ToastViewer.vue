@@ -18,7 +18,7 @@ import { stripFrontmatter } from "../../frontmatter.js";
 import { stripFrontmatterEnabled, loadFrontmatterPrefs } from "../../frontmatterStore.js";
 import { findSpreadsheetBlocks, parseSpreadsheetJson, replaceSpreadsheetBlock } from "./markdownSpreadsheet.js";
 import { findMarkdownTables, parseMarkdownTable, replaceMarkdownTable } from "./markdownTable.js";
-import { appendTask, appendTaskToGroup, cycleTaskLine, findTasksBody, isTasksNote, parseTasks, replaceTasksBody, taskGroups, taskMatches, taskStats, toggleTaskLine, STATUSES } from "./markdownTasks.js";
+import { addTaskNote, appendTask, appendTaskToGroup, cycleTaskLine, findTasksBody, isTasksNote, parseTasks, replaceTasksBody, taskGroups, taskMatches, taskStats, toggleTaskLine, STATUSES } from "./markdownTasks.js";
 import { getCollapsedGroups, getHideDone, getQuickAddGroup, getTaskFilter, setCollapsedGroups, setHideDone, setQuickAddGroup, setTaskFilter } from "./tasksPrefs.js";
 
 const props = defineProps({
@@ -751,7 +751,7 @@ function applyHideDone(contents, hide) {
 }
 
 function processTasksNote(el) {
-  el.querySelectorAll('.ft-tasks-bar, .ft-tasks-add, .ft-tasks-filter').forEach((node) => node.remove());
+  el.querySelectorAll('.ft-tasks-bar, .ft-tasks-add, .ft-tasks-filter, .ft-task-note-btn, .ft-task-note-form').forEach((node) => node.remove());
   const markdown = currentMarkdown || props.initialValue || '';
   const contents = el.querySelector('.toastui-editor-contents');
   if (!contents || !isTasksNote(markdown)) return;
@@ -780,7 +780,11 @@ function processTasksNote(el) {
     bindTaskToggles(contents, markdown);
   }
   contents.prepend(bar);
+  let noteTargets = null; // drawn task -> parsed task, for the note buttons
   if (props.title && !props.blocksReadonly) {
+    const drawn = taskListItems(contents);
+    const parsed = renderedTasks(markdown).tasks;
+    if (drawn.length === parsed.length) noteTargets = new Map(drawn.map((li, i) => [li, parsed[i]]));
     const form = document.createElement('form');
     form.className = 'ft-tasks-add';
     const input = document.createElement('input');
@@ -809,7 +813,7 @@ function processTasksNote(el) {
     });
     bar.after(form);
   }
-  decorateTaskMeta(contents);
+  decorateTaskMeta(contents, noteTargets);
   decorateGroups(contents, markdown);
   addTaskFilter(contents, markdown, contents.querySelector('.ft-tasks-add') || bar);
 
@@ -958,8 +962,59 @@ function decorateGroups(contents, markdown) {
   refresh();
 }
 
+const NOTE_ICON_PATH = 'M11,9H13V7H11M12,20C7.59,20 4,16.41 4,12C4,7.59 7.59,4 12,4C16.41,4 20,7.59 20,12C20,16.41 16.41,20 12,20M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M11,17H13V11H11V17Z';
+
+// The "i" button after a task's chips: opens a one-line field under the task;
+// Enter adds the text as a note line under the task, Escape closes the field.
+function makeNoteButton(li, task) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'ft-task-note-btn';
+  button.title = 'Add a note to this task';
+  button.setAttribute('aria-label', 'Add a note to this task');
+  button.appendChild(createSvgIcon(NOTE_ICON_PATH, { width: '16', height: '16', fill: 'currentColor' }));
+  button.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const open = li.querySelector(':scope > .ft-task-note-form');
+    if (open) {
+      open.remove();
+      return;
+    }
+    const form = document.createElement('form');
+    form.className = 'ft-task-note-form';
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'ft-tasks-add-input';
+    input.placeholder = 'Add a note to this task…';
+    input.setAttribute('aria-label', 'Add a note to this task');
+    form.appendChild(input);
+    form.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      if (!input.value.trim()) return;
+      input.disabled = true;
+      const newMarkdown = addTaskNote(currentMarkdown || props.initialValue || '', task.line, task.src, input.value);
+      if (!newMarkdown) {
+        showTasksMessage('This task no longer matches the note. Reload the note and try again.');
+        form.remove();
+        return;
+      }
+      if (!(await commitTasksMarkdown(newMarkdown, 'task'))) input.disabled = false;
+    });
+    form.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape') {
+        ev.stopPropagation();
+        form.remove();
+      }
+    });
+    li.insertBefore(form, li.querySelector(':scope > ul, :scope > ol'));
+    input.focus();
+  });
+  return button;
+}
+
 // Turns "!high" and "due:2027-01-15" in the rendered task text into chips.
-function decorateTaskMeta(root) {
+function decorateTaskMeta(root, noteTargets) {
   const today = new Date().toLocaleDateString('sv'); // YYYY-MM-DD
   root.querySelectorAll('li').forEach((li) => {
     const hosts = [li, li.querySelector(':scope > p')].filter(Boolean);
@@ -994,25 +1049,34 @@ function decorateTaskMeta(root) {
         break;
       }
     });
-    if (!host || (!priority && !due)) return;
-    const meta = document.createElement('span');
-    meta.className = 'ft-task-meta';
-    if (priority) {
-      const chip = document.createElement('span');
-      chip.className = 'ft-chip ft-chip--' + priority;
-      chip.textContent = priority === 'med' ? 'medium' : priority;
-      meta.appendChild(chip);
-    }
-    if (due) {
-      const open = !li.classList.contains('checked') && li.dataset.taskIcon !== '-';
-      const chip = document.createElement('span');
-      chip.className = 'ft-chip ft-chip--due' + (open && due < today ? ' ft-chip--late' : '');
-      chip.textContent = '📅 ' + formatDateYmd(due);
-      chip.title = due;
-      meta.appendChild(chip);
-    }
-    host.insertBefore(meta, lineEnd?.parentNode === host ? lineEnd : host.querySelector(':scope > ul, :scope > ol'));
+    const noteTask = noteTargets?.get(li);
+    if (!noteTask && (!host || (!priority && !due))) return;
+    const lineHost = host || li.querySelector(':scope > p') || li;
+    const lineBreak = lineEnd?.parentNode === lineHost ? lineEnd : lineHost.querySelector(':scope > ul, :scope > ol');
+    if (host && (priority || due)) lineHost.insertBefore(makeTaskMeta(li, priority, due, today), lineBreak);
+    if (noteTask) lineHost.insertBefore(makeNoteButton(li, noteTask), lineBreak);
   });
+}
+
+// The priority and due-date chips of one task.
+function makeTaskMeta(li, priority, due, today) {
+  const meta = document.createElement('span');
+  meta.className = 'ft-task-meta';
+  if (priority) {
+    const chip = document.createElement('span');
+    chip.className = 'ft-chip ft-chip--' + priority;
+    chip.textContent = priority === 'med' ? 'medium' : priority;
+    meta.appendChild(chip);
+  }
+  if (due) {
+    const open = !li.classList.contains('checked') && li.dataset.taskIcon !== '-';
+    const chip = document.createElement('span');
+    chip.className = 'ft-chip ft-chip--due' + (open && due < today ? ' ft-chip--late' : '');
+    chip.textContent = '📅 ' + formatDateYmd(due);
+    chip.title = due;
+    meta.appendChild(chip);
+  }
+  return meta;
 }
 
 // ── Collapse state: Map<noteTitle, Set<groupKey>> ────────────────────────────
@@ -1526,6 +1590,12 @@ body.dark .ft-spreadsheet-error {
   background: rgb(var(--theme-background-elevated)); border: 1px solid rgb(var(--theme-border)); border-radius: 0.375rem; }
 .ft-tasks-filter-info { font-size: 0.75rem; color: rgb(var(--theme-text-muted)); }
 .toastui-editor-contents .ft-task-filtered { display: none; }
+.ft-task-note-btn { display: inline-flex; vertical-align: middle; margin-left: 0.35rem; padding: 0; border: 0; background: transparent;
+  color: rgb(var(--theme-text-muted)); opacity: 0.45; cursor: pointer; pointer-events: auto; }
+.ft-task-note-btn:hover, .ft-task-note-btn:focus-visible { opacity: 1; color: rgb(var(--theme-brand)); }
+.ft-task-note-btn:focus-visible { outline: 2px solid rgb(var(--theme-brand)); outline-offset: 1px; border-radius: 3px; }
+.ft-task-note-form { margin: 0.3rem 0; pointer-events: auto; }
+@media (hover: none) { .ft-task-note-btn { padding: 0.4rem; margin: -0.4rem -0.25rem -0.4rem 0.1rem; opacity: 0.6; } }
 .ft-task-hidden { display: none; }
 .ft-tasks-msg { font-size: 0.75rem; color: #e11d48; }
 .ft-tasks-note li.task-list-item { position: relative; }

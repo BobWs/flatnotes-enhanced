@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   isTasksNote, findTasksBody, parseTasks, serializeTasks, replaceTasksBody, taskStats,
-  toggleTaskLine, toggledStatus, isDone, cycledStatus, cycleTaskLine, appendTask, taskGroups, appendTaskToGroup, taskMatches, STATUSES, makeTasksNote, unmakeTasksNote, hasTaskLines, NEW_TASKS_NOTE,
+  toggleTaskLine, toggledStatus, isDone, cycledStatus, cycleTaskLine, appendTask, taskGroups, appendTaskToGroup, taskMatches, addTaskNote, STATUSES, makeTasksNote, unmakeTasksNote, hasTaskLines, NEW_TASKS_NOTE,
 } from "../components/toastui/markdownTasks.js";
 
 const NOTE = [
@@ -266,4 +266,38 @@ test("taskMatches filters by status, priority and due date", () => {
   assert.ok(!taskMatches(t("- [ ] a due:2027-01-17"), { due: "week" }, today));
   assert.ok(!taskMatches(t("- [ ] a due:2027-01-09"), { due: "week" }, today));
   assert.ok(taskMatches(t("- [ ] a due:2027-02-02"), { due: "week" }, "2027-01-28"));
+});
+
+test("addTaskNote puts a line under the task, after its notes and before its subtasks", () => {
+  const md = "# A\n- [ ] one\n  first note\n  - [ ] child\n- [ ] two\n1. [ ] three\n";
+  const body = findTasksBody(md);
+  const task = (text) => parseTasks(body.text).items.find((i) => i.type === "task" && i.text === text);
+  const one = task("one");
+  assert.equal(addTaskNote(md, one.line, one.src, "  more   info "), "# A\n- [ ] one\n  first note\n  more info\n  - [ ] child\n- [ ] two\n1. [ ] three\n");
+  const two = task("two");
+  assert.equal(addTaskNote(md, two.line, two.src, "n"), md.replace("- [ ] two\n", "- [ ] two\n  n\n"));
+  const three = task("three");
+  assert.equal(addTaskNote(md, three.line, three.src, "n"), md + "   n\n");
+  assert.equal(addTaskNote(md, two.line, "- [ ] changed", "n"), null);
+  assert.equal(addTaskNote(md, two.line, two.src, "  "), null);
+  // the new line is a note of its task: same tasks, same progress
+  const after = addTaskNote(md, one.line, one.src, "more info");
+  const reparsed = parseTasks(findTasksBody(after).text).items.find((i) => i.text === "one");
+  assert.deepEqual(reparsed.notes, ["  first note", "  more info"]);
+  assert.deepEqual(taskStats(parseTasks(findTasksBody(after).text).items), taskStats(parseTasks(body.text).items));
+});
+
+test("addTaskNote keeps CRLF and escapes text that would start a block", () => {
+  const md = "- [ ] a\r\n- [ ] b\r\n";
+  const a = parseTasks(findTasksBody(md).text).items[0];
+  assert.equal(addTaskNote(md, a.line, a.src, "x"), "- [ ] a\r\n  x\r\n- [ ] b\r\n");
+  for (const text of ["- [ ] sneaky", "# head", "> quote", "1. one", "---", "===", "| a |", "```js"]) {
+    const out = addTaskNote("- [ ] a\n", 0, "- [ ] a", text);
+    assert.equal(out, "- [ ] a\n  \\" + text + "\n");
+    const items = parseTasks(out).items;
+    assert.deepEqual(items.map((i) => i.type), ["task", "raw"]); // the raw item is the empty line after the final newline
+    assert.equal(items[0].notes.length, 1);
+  }
+  const plain = addTaskNote("- [ ] a\n", 0, "- [ ] a", "call -x later");
+  assert.equal(plain, "- [ ] a\n  call -x later\n");
 });
