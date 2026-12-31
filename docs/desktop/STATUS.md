@@ -89,6 +89,13 @@ and returns 412 if the note changed; `GET /api/config` returns
   `run-file-chooser` with the system's file chooser (the page's types, then
   "All files"); WebKitGTK's own dialog has no "All files" choice.
 
+- Version 1.26.0: tasks polish, client only. `markdownTasks.js`: `cycledStatus`/`cycleTaskLine`,
+  `appendTask`/`appendTaskToGroup` (inserts above the group's first sub-heading),
+  `taskGroups` (only headings at the start of a line are groups), `taskMatches` (filter).
+  `tasksPrefs.js`: collapsed groups, quick-add group and filter per note (localStorage).
+  `ToastViewer.vue`: add field, Shift+click / long press, group badges and collapse, filter
+  row. `dateFormatter.js`: `formatDateYmd` for due dates.
+
 - Version 1.25.0: tasks notes, client only (no server or desktop changes). Code in
   `client/components/toastui/`: `markdownTasks.js` (pure parser, lossless serializer,
   stale-content guard, make/unmake `type: tasks`), `TaskEditorModal.vue`, `tasksPrefs.js`
