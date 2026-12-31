@@ -1,0 +1,180 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  isTasksNote, findTasksBody, parseTasks, serializeTasks, replaceTasksBody, taskStats,
+  toggleTaskLine, toggledStatus, isDone, STATUSES, makeTasksNote, unmakeTasksNote, hasTaskLines, NEW_TASKS_NOTE,
+} from "../components/toastui/markdownTasks.js";
+
+const NOTE = [
+  "---",
+  "type: tasks",
+  "---",
+  "# Work",
+  "- [ ] Write report !high due:2027-01-15 #work",
+  "  - [x] Collect figures",
+  "  Some note about the report",
+  "  that spans lines",
+  "- [>] Review contract due:2026-01-08",
+  "",
+  "## Personal",
+  "* [/] Book flights",
+  "1. [x] Ordered done",
+  "2) [-] Ordered cancelled",
+  "",
+  "```",
+  "- [ ] not a task in a fence",
+  "```",
+  "Plain paragraph",
+].join("\n");
+
+const roundTrip = (md) => {
+  const body = findTasksBody(md);
+  return replaceTasksBody(md, parseTasks(body.text), body.text);
+};
+
+test("detects tasks notes, also with tags or #pin above the frontmatter", () => {
+  assert.ok(isTasksNote(NOTE));
+  assert.ok(isTasksNote("#pin\n\n---\ntype: tasks\n---\n- [ ] a"));
+  assert.ok(isTasksNote('---\ntitle: x\ntype: "tasks"\n---\n- [ ] a'));
+  assert.ok(isTasksNote(NOTE.replace(/\n/g, "\r\n")));
+  assert.ok(!isTasksNote("# Work\n- [ ] a"));
+  assert.ok(!isTasksNote("---\ntype: notes\n---\n- [ ] a"));
+  assert.ok(!isTasksNote("---\ntype: tasks\n- [ ] never closed"));
+  assert.ok(!isTasksNote("Some text first\n---\ntype: tasks\n---\n- [ ] a"));
+  assert.ok(!isTasksNote(""));
+});
+
+test("the body starts after the frontmatter, whatever stands above it", () => {
+  assert.equal(findTasksBody(NOTE).startLine, 3);
+  const tagged = "#pin\n\n---\ntype: tasks\n---\n- [ ] a";
+  assert.equal(findTasksBody(tagged).startLine, 5);
+  assert.equal(findTasksBody(tagged).text, "- [ ] a");
+  assert.equal(findTasksBody("- [ ] a").startLine, 0);
+});
+
+test("a note round-trips byte for byte, LF and CRLF, untouched", () => {
+  assert.equal(roundTrip(NOTE), NOTE);
+  const crlf = NOTE.replace(/\n/g, "\r\n");
+  assert.equal(roundTrip(crlf), crlf);
+  const tagged = "#pin\n\n---\ntype: tasks\n---\n- [ ] a !low\n\t- [x] b\n";
+  assert.equal(roundTrip(tagged), tagged);
+});
+
+test("parses groups, subtasks, tokens, statuses, ordered bullets and notes", () => {
+  const { items } = parseTasks(findTasksBody(NOTE).text);
+  const tasks = items.filter((i) => i.type === "task");
+  assert.deepEqual(tasks.map((t) => t.text), ["Write report #work", "Collect figures", "Review contract", "Book flights", "Ordered done", "Ordered cancelled"]);
+  assert.deepEqual(tasks.map((t) => t.status), [" ", "x", ">", "/", "x", "-"]);
+  assert.deepEqual(tasks.map((t) => t.depth), [0, 1, 0, 0, 0, 0]);
+  assert.deepEqual(tasks.map((t) => t.bullet), ["-", "-", "-", "*", "1.", "2)"]);
+  assert.equal(tasks[0].priority, "high");
+  assert.equal(tasks[0].due, "2027-01-15");
+  assert.equal(tasks[2].due, "2026-01-08");
+  assert.deepEqual(tasks[1].notes, ["  Some note about the report", "  that spans lines"]);
+  assert.deepEqual(items.filter((i) => i.type === "heading").map((h) => [h.level, h.text]), [[1, "Work"], [2, "Personal"]]);
+});
+
+test("fenced code and plain paragraphs stay raw, never tasks or notes", () => {
+  const { items } = parseTasks(findTasksBody(NOTE).text);
+  const raw = items.filter((i) => i.type === "raw" && i.text !== "");
+  assert.deepEqual(raw.map((r) => r.text), ["```", "- [ ] not a task in a fence", "```", "Plain paragraph"]);
+  assert.deepEqual(raw.map((r) => !!r.fence), [true, true, true, false]);
+  // text straight under a task continues it (as Markdown renders it); a quote or rule does not
+  const t = parseTasks("- [ ] a\ntext\n> quote\n- [ ] b\n\ntext after blank").items;
+  assert.deepEqual(t.map((i) => i.type), ["task", "raw", "task", "raw", "raw"]);
+  assert.deepEqual(t[0].notes, ["text"]);
+  assert.equal(t[1].text, "> quote");
+});
+
+test("tabs and any indent width make subtasks", () => {
+  const t = parseTasks("- [ ] a\n\t- [ ] b\n\t\t- [ ] c\n    - [ ] d").items;
+  assert.deepEqual(t.map((i) => i.depth), [0, 1, 2, 1]);
+});
+
+test("an edited task is rewritten in canonical form and keeps its notes", () => {
+  const body = findTasksBody(NOTE);
+  const data = parseTasks(body.text);
+  const first = data.items.find((i) => i.type === "task");
+  first.status = "x";
+  first.due = "2027-02-01";
+  const out = replaceTasksBody(NOTE, data, body.text).split("\n");
+  assert.equal(out[4], "- [x] Write report #work !high due:2027-02-01");
+  assert.equal(out[5], "  - [x] Collect figures");
+  assert.equal(out[6], "  Some note about the report");
+  assert.equal(out.length, NOTE.split("\n").length);
+});
+
+test("a moved task takes its notes along", () => {
+  const body = findTasksBody("- [ ] a\n  note a\n- [ ] b");
+  const data = parseTasks(body.text);
+  data.items.reverse();
+  assert.deepEqual(serializeTasks(data), ["- [ ] b", "- [ ] a", "  note a"]);
+});
+
+test("replaceTasksBody refuses a note that changed", () => {
+  const body = findTasksBody(NOTE);
+  assert.equal(replaceTasksBody(NOTE + "\nmore", parseTasks(body.text), body.text), null);
+});
+
+test("progress leaves cancelled tasks out of the total", () => {
+  const { items } = parseTasks(findTasksBody(NOTE).text);
+  assert.deepEqual(taskStats(items), { total: 5, done: 2 });
+  assert.deepEqual(taskStats([]), { total: 0, done: 0 });
+});
+
+test("toggling flips one line and checks it is still the expected one", () => {
+  const md = "---\ntype: tasks\n---\n- [ ] a\r\n- [/] b\n- [x] c\n- [-] d\n1. [ ] e";
+  assert.equal(toggleTaskLine(md, 3, "- [ ] a").split("\n")[3], "- [x] a\r");
+  assert.equal(toggleTaskLine(md, 4, "- [/] b").split("\n")[4], "- [x] b");
+  assert.equal(toggleTaskLine(md, 5, "- [x] c").split("\n")[5], "- [ ] c");
+  assert.equal(toggleTaskLine(md, 6, "- [-] d").split("\n")[6], "- [ ] d");
+  assert.equal(toggleTaskLine(md, 7, "1. [ ] e").split("\n")[7], "1. [x] e");
+  assert.equal(toggleTaskLine(md, 3, "- [ ] other"), null);
+  assert.equal(toggleTaskLine(md, 99, "- [ ] a"), null);
+  assert.equal(toggleTaskLine(md, 0, "---"), null);
+});
+
+test("status helpers", () => {
+  assert.deepEqual(STATUSES.map((s) => s.v), [" ", "/", "x", "-", ">"]);
+  assert.equal(toggledStatus(" "), "x");
+  assert.equal(toggledStatus("/"), "x");
+  assert.equal(toggledStatus(">"), "x");
+  assert.equal(toggledStatus("X"), " ");
+  assert.ok(isDone({ status: "X" }) && !isDone({ status: "-" }));
+});
+
+test("making a note a tasks note adds the frontmatter and undoing it restores the note", () => {
+  const cases = [
+    "# Shopping\n- [ ] milk\n",
+    "- [ ] milk",
+    "",
+    "#pin\n\n# List\n- [ ] a\r\n",
+    "# CRLF\r\n- [ ] a\r\n",
+  ];
+  for (const md of cases) {
+    const made = makeTasksNote(md);
+    assert.ok(isTasksNote(made), JSON.stringify(md));
+    assert.equal(unmakeTasksNote(made), md, JSON.stringify(md));
+    assert.equal(makeTasksNote(made), made, "making it twice changes nothing");
+  }
+  assert.equal(makeTasksNote("a\r\nb"), "---\r\ntype: tasks\r\n---\r\na\r\nb");
+});
+
+test("an existing frontmatter block gets the type line, other lines stay", () => {
+  const md = "#pin\n---\ntitle: Groceries\n---\n- [ ] a\n";
+  const made = makeTasksNote(md);
+  assert.equal(made, "#pin\n---\ntype: tasks\ntitle: Groceries\n---\n- [ ] a\n");
+  assert.equal(unmakeTasksNote(made), md);
+  const other = "---\ntype: notes\nx: 1\n---\nbody";
+  assert.equal(makeTasksNote(other), "---\ntype: tasks\nx: 1\n---\nbody");
+  const crlf = "---\r\ntitle: a\r\n---\r\nbody";
+  assert.equal(makeTasksNote(crlf), "---\r\ntype: tasks\r\ntitle: a\r\n---\r\nbody");
+  assert.equal(unmakeTasksNote("plain"), "plain");
+});
+
+test("task lines are recognised, and the starter note is a tasks note", () => {
+  assert.ok(hasTaskLines("text\n  - [ ] a") && hasTaskLines("1. [x] a") && hasTaskLines("* [/] a"));
+  assert.ok(!hasTaskLines("- item\n[ ] not a list\ntext - [ ] mid line"));
+  assert.ok(isTasksNote(NEW_TASKS_NOTE));
+  assert.equal(taskStats(parseTasks(findTasksBody(NEW_TASKS_NOTE).text).items).total, 1);
+});

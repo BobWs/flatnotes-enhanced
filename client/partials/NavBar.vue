@@ -91,6 +91,15 @@
               </svg>
               <span class="text-sm text-theme-text">Empty note</span>
             </button>
+            <button
+              @click="createTasksNote"
+              class="w-full flex items-center gap-3 px-3 py-3 sm:py-2 rounded hover:bg-theme-background-elevated active:bg-theme-background-elevated transition-colors text-left touch-manipulation"
+            >
+              <svg viewBox="0 0 24 24" class="w-5 h-5 fill-current text-theme-text-muted flex-shrink-0">
+                <path :d="mdiFormatListChecks" />
+              </svg>
+              <span class="text-sm text-theme-text">Tasks note</span>
+            </button>
             <div v-if="templatesLoading" class="px-3 py-2 text-xs text-theme-text-very-muted">Loading templates…</div>
             <div v-else-if="templates.length === 0" class="px-3 py-2 text-xs text-theme-text-very-muted">No templates yet. Create a note in the <code class="bg-theme-background-elevated px-1 rounded">_templates</code> folder to use it here.</div>
             <button
@@ -120,7 +129,7 @@
 </template>
 
 <script setup>
-import { mdiHome, mdiTagMultiple, mdiBookmark, mdiFolderMultiple, mdiCog, mdiPaperclip, mdiDeleteClock, mdiArchive, mdiFileDocumentOutline, mdiPalette, mdiShareVariant } from "@mdi/js";
+import { mdiFormatListChecks, mdiHome, mdiTagMultiple, mdiBookmark, mdiFolderMultiple, mdiCog, mdiPaperclip, mdiDeleteClock, mdiArchive, mdiFileDocumentOutline, mdiPalette, mdiShareVariant } from "@mdi/js";
 import {
   mdilLogout,
   mdilMagnify,
@@ -327,6 +336,11 @@ async function openNewNoteModal() {
 function createEmptyNote() {
   templateModalVisible.value = false;
   router.push({ name: "new" });
+}
+
+function createTasksNote() {
+  templateModalVisible.value = false;
+  router.push({ name: "new", query: { type: "tasks" } });
 }
 
 function createFromTemplate(templateName) {

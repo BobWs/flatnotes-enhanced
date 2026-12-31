@@ -223,6 +223,15 @@
               @click="togglePin"
               :class="isPinned ? 'pin-active' : ''"
             />
+            <!-- Tasks note on/off: offered when the note is one or has task lines -->
+            <CustomButton
+              v-show="canModify && !isNewNote && !globalStore.config.searchDisabled && showTasksToggle"
+              label="Tasks"
+              :iconPath="mdiFormatListChecks"
+              @click="toggleTasksNote"
+              :title="isTasksNoteNow ? 'This is a tasks note: click to make it a normal note' : 'Make this a tasks note (progress bar, task editor)'"
+              :class="isTasksNoteNow ? 'tasks-active' : ''"
+            />
             <!-- Archive/Unarchive -->
             <CustomButton
               v-show="canModify && !isNewNote && !globalStore.config.searchDisabled"
@@ -327,7 +336,8 @@
 
 <style scoped>
 /* Pin button: brand color when pinned, inherits muted grey from CustomButton when not */
-.pin-active {
+.pin-active,
+.tasks-active {
   color: rgb(var(--theme-brand));
 }
 
@@ -338,7 +348,7 @@
 </style>
 
 <script setup>
-import { mdiArchive, mdiNoteOffOutline, mdiPin, mdiPinOutline, mdiShareVariant } from "@mdi/js";
+import { mdiArchive, mdiFormatListChecks, mdiNoteOffOutline, mdiPin, mdiPinOutline, mdiShareVariant } from "@mdi/js";
 import { mdilContentSave, mdilDelete } from "@mdi/light-js";
 import Mousetrap from "mousetrap";
 import { useToast } from "primevue/usetoast";
@@ -371,6 +381,7 @@ import LoadingIndicator from "../components/LoadingIndicator.vue";
 import Toggle from "../components/Toggle.vue";
 import ToastEditor from "../components/toastui/ToastEditor.vue";
 import ToastViewer from "../components/toastui/ToastViewer.vue";
+import { NEW_TASKS_NOTE, hasTaskLines, isTasksNote, makeTasksNote, unmakeTasksNote } from "../components/toastui/markdownTasks.js";
 import { authTypes } from "../constants.js";
 import { useGlobalStore } from "../globalStore.js";
 import { getToastOptions } from "../helpers.js";
@@ -398,6 +409,8 @@ const isArchiveModalVisible = ref(false);
 const isDraftModalVisible = ref(false);
 const isNewNote = computed(() => !props.title);
 const isArchivedNote = computed(() => note.value.title?.startsWith("_archive/"));
+const isTasksNoteNow = computed(() => isTasksNote(note.value.content ?? ""));
+const showTasksToggle = computed(() => isTasksNoteNow.value || hasTaskLines(note.value.content ?? ""));
 const loadingIndicator = ref();
 const note = ref({});
 const reservedFilenameCharacters = /[<>"\\|?*]/; // slash allowed
@@ -673,7 +686,10 @@ async function init() {
     newTitle.value = "";
     const templateName = route.query.template;
     let initialContent = "";
-    if (templateName && typeof templateName === "string") {
+    if (route.query.type === "tasks") {
+      initialContent = NEW_TASKS_NOTE;
+      router.replace({ query: {} });
+    } else if (templateName && typeof templateName === "string") {
       try {
         // Fetch the template note
         const templateNote = await getNote(`_templates/${templateName}`);
@@ -798,6 +814,11 @@ function saveHandler(close = false) {
   } else {
     saveExisting(newTitle.value, newContent, close);
   }
+}
+
+function toggleTasksNote() {
+  const content = note.value.content ?? "";
+  saveExisting(note.value.title, isTasksNoteNow.value ? unmakeTasksNote(content) : makeTasksNote(content));
 }
 
 function saveNew(newTitle, newContent, close = false) {

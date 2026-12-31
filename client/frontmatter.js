@@ -33,24 +33,8 @@
  */
 const MAX_PREFIX_LINES = 10;
 
-/**
- * Scans content for a frontmatter block. Accepts a short prefix of non-fence
- * lines before the opening fence (to handle #pin, #archived, tags-above, etc).
- *
- * Returns null if no valid frontmatter block is found.
- *
- * @param {string} content
- * @returns {{
- *   prefix: string,   // Everything before the opening fence (may be empty)
- *   body: string,     // Raw YAML/TOML lines between the fences
- *   rest: string,     // Everything after the closing fence
- *   fence: string,    // "---" or "+++"
- * } | null}
- */
-function parseFrontmatter(content) {
-  if (!content) return null;
-
-  const lines = content.split(/\r?\n/);
+/** Finds the opening and closing fence lines (see parseFrontmatter for the rules). */
+function locateFrontmatter(lines) {
   let fenceLineIdx = -1;
   let fence = '';
 
@@ -70,15 +54,33 @@ function parseFrontmatter(content) {
   if (fenceLineIdx === -1) return null;
 
   // Find the closing fence — must match the opener type
-  let closingLineIdx = -1;
   for (let i = fenceLineIdx + 1; i < lines.length; i++) {
-    if (lines[i].trim() === fence) {
-      closingLineIdx = i;
-      break;
-    }
+    if (lines[i].trim() === fence) return { fenceLineIdx, closingLineIdx: i, fence };
   }
+  return null;
+}
 
-  if (closingLineIdx === -1) return null;
+/**
+ * Scans content for a frontmatter block. Accepts a short prefix of non-fence
+ * lines before the opening fence (to handle #pin, #archived, tags-above, etc).
+ *
+ * Returns null if no valid frontmatter block is found.
+ *
+ * @param {string} content
+ * @returns {{
+ *   prefix: string,   // Everything before the opening fence (may be empty)
+ *   body: string,     // Raw YAML/TOML lines between the fences
+ *   rest: string,     // Everything after the closing fence
+ *   fence: string,    // "---" or "+++"
+ * } | null}
+ */
+function parseFrontmatter(content) {
+  if (!content) return null;
+
+  const lines = content.split(/\r?\n/);
+  const found = locateFrontmatter(lines);
+  if (!found) return null;
+  const { fenceLineIdx, closingLineIdx, fence } = found;
 
   const prefixLines = lines.slice(0, fenceLineIdx);
   const bodyLines   = lines.slice(fenceLineIdx + 1, closingLineIdx);
@@ -94,6 +96,27 @@ function parseFrontmatter(content) {
     body:   bodyLines.join('\n').trim(),
     rest:   restLines.join('\n'),
     fence,
+  };
+}
+
+/**
+ * Where the frontmatter block sits, as line numbers of `content.split("\n")`
+ * (the same numbering for LF and CRLF text). `endLine` is the first line after
+ * the closing fence. Returns null when there is no frontmatter.
+ *
+ * @param {string} content
+ * @returns {{ startLine: number, endLine: number, fence: string, lines: string[] } | null}
+ */
+export function findFrontmatter(content) {
+  if (!content) return null;
+  const lines = content.split(/\r?\n/);
+  const found = locateFrontmatter(lines);
+  if (!found) return null;
+  return {
+    startLine: found.fenceLineIdx,
+    endLine: found.closingLineIdx + 1,
+    fence: found.fence,
+    lines: lines.slice(found.fenceLineIdx + 1, found.closingLineIdx),
   };
 }
 
