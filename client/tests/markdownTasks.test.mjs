@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   isTasksNote, findTasksBody, parseTasks, serializeTasks, replaceTasksBody, taskStats,
-  toggleTaskLine, toggledStatus, isDone, cycledStatus, cycleTaskLine, appendTask, STATUSES, makeTasksNote, unmakeTasksNote, hasTaskLines, NEW_TASKS_NOTE,
+  toggleTaskLine, toggledStatus, isDone, cycledStatus, cycleTaskLine, appendTask, taskGroups, appendTaskToGroup, STATUSES, makeTasksNote, unmakeTasksNote, hasTaskLines, NEW_TASKS_NOTE,
 } from "../components/toastui/markdownTasks.js";
 
 const NOTE = [
@@ -201,4 +201,35 @@ test("appendTask adds one task line at the end", () => {
   assert.equal(appendTask("a", "b\nc"), "a\n- [ ] b c\n");
   assert.equal(appendTask("a", "   "), null);
   assert.equal(taskStats(parseTasks(findTasksBody(appendTask(NEW_TASKS_NOTE, "two")).text).items).total, 2);
+});
+
+const GROUPED = "---\ntype: tasks\n---\n# Home\n- [ ] a\n  note of a\n- [x] b\n\n## Garden\n- [ ] c\n\n# Work\n- [ ] d\n";
+
+test("groups hold their tasks and sub-groups", () => {
+  const items = parseTasks(findTasksBody(GROUPED).text).items;
+  const groups = taskGroups(items);
+  assert.deepEqual(groups.map((g) => g.heading.text), ["Home", "Garden", "Work"]);
+  assert.deepEqual(groups.map((g) => taskStats(g.items).total), [3, 1, 1]);
+  assert.deepEqual(groups.map((g) => taskStats(g.items).done), [1, 0, 0]);
+  assert.equal(groups[0].endLine, groups[2].heading.line);
+  assert.equal(groups[2].endLine, null);
+});
+
+test("appendTaskToGroup adds at the end of the chosen group", () => {
+  const items = parseTasks(findTasksBody(GROUPED).text).items;
+  const [home, garden, work] = taskGroups(items).map((g) => g.heading);
+  const at = (h, t) => appendTaskToGroup(GROUPED, t, h.line, h.src);
+  // Home ends after its sub-group Garden, before the blank line and "# Work"
+  assert.equal(at(home, "x"), GROUPED.replace("- [ ] c\n", "- [ ] c\n- [ ] x\n"));
+  assert.equal(at(garden, "y"), GROUPED.replace("- [ ] c\n", "- [ ] c\n- [ ] y\n"));
+  assert.equal(at(work, "z"), GROUPED + "- [ ] z\n");
+  assert.equal(at(work, " "), null);
+});
+
+test("appendTaskToGroup keeps task notes, CRLF and refuses a changed heading", () => {
+  const md = "# A\r\n- [ ] a\r\n  note\r\n\r\n# B\r\n- [ ] b\r\n";
+  const [a] = taskGroups(parseTasks(findTasksBody(md).text).items).map((g) => g.heading);
+  assert.equal(appendTaskToGroup(md, "n", a.line, a.src), "# A\r\n- [ ] a\r\n  note\r\n- [ ] n\r\n\r\n# B\r\n- [ ] b\r\n");
+  assert.equal(appendTaskToGroup(md, "n", a.line, "# Other"), null);
+  assert.equal(appendTaskToGroup(md, "n", 99, "# A"), null);
 });

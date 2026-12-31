@@ -18,8 +18,8 @@ import { stripFrontmatter } from "../../frontmatter.js";
 import { stripFrontmatterEnabled, loadFrontmatterPrefs } from "../../frontmatterStore.js";
 import { findSpreadsheetBlocks, parseSpreadsheetJson, replaceSpreadsheetBlock } from "./markdownSpreadsheet.js";
 import { findMarkdownTables, parseMarkdownTable, replaceMarkdownTable } from "./markdownTable.js";
-import { appendTask, cycleTaskLine, findTasksBody, isTasksNote, parseTasks, replaceTasksBody, taskStats, toggleTaskLine } from "./markdownTasks.js";
-import { getHideDone, setHideDone } from "./tasksPrefs.js";
+import { appendTask, appendTaskToGroup, cycleTaskLine, findTasksBody, isTasksNote, parseTasks, replaceTasksBody, taskGroups, taskStats, toggleTaskLine } from "./markdownTasks.js";
+import { getCollapsedGroups, getHideDone, getQuickAddGroup, setCollapsedGroups, setHideDone, setQuickAddGroup } from "./tasksPrefs.js";
 
 const props = defineProps({
   initialValue: String,
@@ -661,9 +661,17 @@ async function changeTaskAt(index, cycle = false) {
 }
 
 // Adds a task from the quick-add field at the end of the tasks bar.
-async function quickAddTask(input) {
-  const newMarkdown = appendTask(currentMarkdown || props.initialValue || '', input.value);
-  if (!newMarkdown) return;
+async function quickAddTask(input, select, groups) {
+  if (!input.value.trim()) return;
+  const markdown = currentMarkdown || props.initialValue || '';
+  const group = select && select.value !== '' ? groups[Number(select.value)] : null;
+  const newMarkdown = group
+    ? appendTaskToGroup(markdown, input.value, group.heading.line, group.heading.src)
+    : appendTask(markdown, input.value);
+  if (!newMarkdown) {
+    showTasksMessage('This group no longer matches the note. Reload the note and try again.');
+    return;
+  }
   input.disabled = true;
   if (await commitTasksMarkdown(newMarkdown, 'task')) {
     // the note is drawn again shortly after saving; keep typing in the new field
@@ -775,14 +783,29 @@ function processTasksNote(el) {
     input.className = 'ft-tasks-add-input';
     input.placeholder = 'Add a task… (e.g. Call Sam !high due:2027-01-15)';
     input.setAttribute('aria-label', 'Add a task');
+    const groups = taskGroups(parseTasks(findTasksBody(markdown).text).items);
+    const keys = groupKeys(groups);
+    let select = null;
+    if (groups.length) {
+      select = document.createElement('select');
+      select.className = 'ft-tasks-add-group';
+      select.setAttribute('aria-label', 'Add to group');
+      select.add(new Option('End of note', ''));
+      groups.forEach((g, i) => select.add(new Option('\u2007'.repeat(g.heading.level - 1) + g.heading.text, String(i))));
+      const saved = keys.indexOf(getQuickAddGroup(props.title));
+      select.value = saved >= 0 ? String(saved) : '';
+      select.addEventListener('change', () => setQuickAddGroup(props.title, select.value === '' ? '' : keys[Number(select.value)]));
+      form.appendChild(select);
+    }
     form.appendChild(input);
     form.addEventListener('submit', (e) => {
       e.preventDefault();
-      quickAddTask(input);
+      quickAddTask(input, select, groups);
     });
     bar.after(form);
   }
   decorateTaskMeta(contents);
+  decorateGroups(contents, markdown);
 
   if (done) {
     const toggle = document.createElement('button');
@@ -801,6 +824,69 @@ function processTasksNote(el) {
     bar.insertBefore(toggle, bar.querySelector('.ft-tasks-edit'));
     refresh();
   }
+}
+
+// A stable key for each group of a note: level, text and the number of earlier groups that look the same.
+function groupKeys(groups) {
+  const seen = new Map();
+  return groups.map((g) => {
+    const base = g.heading.level + ':' + g.heading.text;
+    const n = (seen.get(base) || 0) + 1;
+    seen.set(base, n);
+    return base + '#' + n;
+  });
+}
+
+// Gives each heading of a tasks note a done/total badge and a button that
+// collapses the group (kept per note in this browser). Skipped when the
+// rendered headings do not line up with the parsed ones (for example "Title\n===").
+function decorateGroups(contents, markdown) {
+  contents.querySelectorAll('.ft-hgroup-badge, .ft-hgroup-toggle').forEach((node) => node.remove());
+  contents.querySelectorAll('.ft-group-collapsed').forEach((el) => el.classList.remove('ft-group-collapsed'));
+  const groups = taskGroups(parseTasks(findTasksBody(markdown).text).items);
+  const headings = Array.from(contents.querySelectorAll('h1, h2, h3, h4, h5, h6'))
+    .filter((h) => !h.closest('pre, .ft-spreadsheet-host'));
+  if (!groups.length || headings.length !== groups.length) return;
+  const keys = groupKeys(groups);
+  const collapsed = getCollapsedGroups(props.title);
+  const level = (el) => Number(el.tagName[1]);
+
+  const refresh = () => {
+    contents.querySelectorAll('.ft-group-collapsed').forEach((el) => el.classList.remove('ft-group-collapsed'));
+    headings.forEach((h, i) => {
+      const hidden = collapsed.has(keys[i]);
+      const toggle = h.querySelector('.ft-hgroup-toggle');
+      toggle.textContent = hidden ? '▸' : '▾';
+      toggle.setAttribute('aria-expanded', String(!hidden));
+      toggle.title = hidden ? 'Show this group' : 'Hide this group';
+      if (!hidden) return;
+      for (let el = h.nextElementSibling; el && !(/^H[1-6]$/.test(el.tagName) && level(el) <= level(h)); el = el.nextElementSibling) {
+        el.classList.add('ft-group-collapsed');
+      }
+    });
+  };
+
+  headings.forEach((h, i) => {
+    const { total, done } = taskStats(groups[i].items.filter((it) => RENDERED_TASK_STATUS.has(it.status)));
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'ft-hgroup-toggle';
+    toggle.addEventListener('click', () => {
+      if (collapsed.has(keys[i])) collapsed.delete(keys[i]);
+      else collapsed.add(keys[i]);
+      setCollapsedGroups(props.title, collapsed);
+      refresh();
+    });
+    h.prepend(toggle);
+    if (total) {
+      const badge = document.createElement('span');
+      badge.className = 'ft-hgroup-badge' + (done === total ? ' ft-hgroup-badge--done' : '');
+      badge.textContent = `${done}/${total}`;
+      badge.title = `${done} of ${total} done`;
+      h.appendChild(badge);
+    }
+  });
+  refresh();
 }
 
 // Turns "!high" and "due:2027-01-15" in the rendered task text into chips.
@@ -1353,10 +1439,19 @@ body.dark .ft-spreadsheet-error {
 .ft-tasks-edit { padding: 0.1rem 0.6rem; font-size: 0.75rem; color: rgb(var(--theme-text));
   background: rgb(var(--theme-background-elevated)); border: 1px solid rgb(var(--theme-border));
   border-radius: 0.375rem; cursor: pointer; }
-.ft-tasks-add { margin: 0 0 1rem; }
-.ft-tasks-add-input { width: 100%; padding: 0.3rem 0.6rem; font-size: 0.85rem; color: rgb(var(--theme-text));
+.ft-tasks-add { display: flex; gap: 0.5rem; margin: 0 0 1rem; }
+.ft-tasks-add-input { flex: 1; min-width: 0; padding: 0.3rem 0.6rem; font-size: 0.85rem; color: rgb(var(--theme-text));
   background: rgb(var(--theme-background-elevated)); border: 1px solid rgb(var(--theme-border)); border-radius: 0.375rem; }
 .ft-tasks-add-input:focus-visible { outline: 2px solid rgb(var(--theme-brand)); outline-offset: 1px; }
+.ft-tasks-add-group { max-width: 40%; padding: 0.3rem 0.4rem; font-size: 0.85rem; color: rgb(var(--theme-text));
+  background: rgb(var(--theme-background-elevated)); border: 1px solid rgb(var(--theme-border)); border-radius: 0.375rem; }
+.ft-hgroup-toggle { margin-right: 0.35rem; padding: 0 0.2rem; font-size: 0.8em; line-height: 1; color: rgb(var(--theme-brand));
+  background: transparent; border: 0; cursor: pointer; }
+.ft-hgroup-toggle:focus-visible { outline: 2px solid rgb(var(--theme-brand)); outline-offset: 1px; border-radius: 3px; }
+.ft-hgroup-badge { margin-left: 0.6rem; padding: 0 0.45rem; font-size: 0.7rem; font-weight: 400; vertical-align: middle;
+  color: rgb(var(--theme-text-muted)); border: 1px solid rgb(var(--theme-border)); border-radius: 999px; }
+.ft-hgroup-badge--done { color: rgb(var(--theme-brand)); border-color: rgb(var(--theme-brand)); }
+.toastui-editor-contents .ft-group-collapsed { display: none; }
 .ft-task-hidden { display: none; }
 .ft-tasks-msg { font-size: 0.75rem; color: #e11d48; }
 .ft-tasks-note li.task-list-item { position: relative; }

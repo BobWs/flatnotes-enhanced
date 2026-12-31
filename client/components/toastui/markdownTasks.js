@@ -271,3 +271,42 @@ export function appendTask(markdown, text) {
   const eol = markdown.includes("\r\n") ? "\r\n" : "\n";
   return markdown.replace(/(\r?\n)+$/, "") + eol + "- [ ] " + clean + eol;
 }
+
+/**
+ * The groups of a parsed note: one per heading, with every item up to the next
+ * heading of the same or a higher level (so a group includes its sub-groups).
+ * endLine is the body line of the heading that ends the group, or null when
+ * the group runs to the end of the note.
+ * @returns {{heading: object, items: object[], endLine: number|null}[]}
+ */
+export function taskGroups(items) {
+  const groups = [];
+  items.forEach((item, i) => {
+    if (item.type !== "heading") return;
+    let end = i + 1;
+    while (end < items.length && !(items[end].type === "heading" && items[end].level <= item.level)) end++;
+    groups.push({ heading: item, items: items.slice(i + 1, end), endLine: end < items.length ? items[end].line : null });
+  });
+  return groups;
+}
+
+/**
+ * Adds "- [ ] text" at the end of the group under the heading on body line
+ * groupLine (the heading's `line` from parseTasks). expectedHeading is that
+ * heading's source line; null is returned when it no longer matches (the note
+ * changed) or the text is empty.
+ */
+export function appendTaskToGroup(markdown, text, groupLine, expectedHeading) {
+  const clean = String(text).replace(/\s+/g, " ").trim();
+  if (!clean) return null;
+  const body = findTasksBody(markdown);
+  const group = taskGroups(parseTasks(body.text).items).find((g) => g.heading.line === groupLine);
+  if (!group || group.heading.src !== expectedHeading) return null;
+  const raw = markdown.split("\n");
+  const headingNo = body.startLine + groupLine;
+  let last = group.endLine === null ? raw.length - 1 : body.startLine + group.endLine - 1;
+  while (last > headingNo && raw[last].replace(/\r$/, "").trim() === "") last--;
+  const cr = raw[headingNo].endsWith("\r") ? "\r" : "";
+  raw.splice(last + 1, 0, "- [ ] " + clean + cr);
+  return raw.join("\n");
+}
