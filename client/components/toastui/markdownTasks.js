@@ -193,6 +193,13 @@ export const isCancelled = (item) => item.status === "-";
 /** The status a click on the checkbox gives: done and cancelled go back to open, anything else is done. */
 export const toggledStatus = (status) => (status === "x" || status === "X" || status === "-" ? " " : "x");
 
+/** The next status in the editor's order (open, in progress, done, cancelled, deferred); anything else goes to open. */
+export function cycledStatus(status) {
+  const order = STATUSES.map((s) => s.v);
+  const i = order.indexOf(status === "X" ? "x" : status);
+  return order[(i + 1) % order.length];
+}
+
 /** @returns {string[]} lines (no trailing newline handling: raw blanks round-trip) */
 export function serializeTasks({ items, indent = "  " }) {
   return items.flatMap((it) => {
@@ -229,18 +236,38 @@ export function replaceTasksBody(markdown, data, expectedText) {
   return [...raw.slice(0, body.startLine), ...fresh].join("\n");
 }
 
-/**
- * Toggles one task line (open or in progress -> done, done or cancelled -> open)
- * without touching anything else. lineNo is relative to the whole note;
- * expectedLine guards against a note that changed since it was read.
- */
-export function toggleTaskLine(markdown, lineNo, expectedLine) {
+function rewriteTaskStatus(markdown, lineNo, expectedLine, nextStatus) {
   const raw = markdown.split("\n");
   const cr = raw[lineNo]?.endsWith("\r") ? "\r" : "";
   const line = raw[lineNo]?.replace(/\r$/, "");
   if (line == null || line !== expectedLine) return null;
   const m = TOGGLE_RE.exec(line);
   if (!m) return null;
-  raw[lineNo] = m[1] + toggledStatus(m[2]) + m[3] + cr;
+  raw[lineNo] = m[1] + nextStatus(m[2]) + m[3] + cr;
   return raw.join("\n");
+}
+
+/**
+ * Toggles one task line (open or in progress -> done, done or cancelled -> open)
+ * without touching anything else. lineNo is relative to the whole note;
+ * expectedLine guards against a note that changed since it was read.
+ */
+export function toggleTaskLine(markdown, lineNo, expectedLine) {
+  return rewriteTaskStatus(markdown, lineNo, expectedLine, toggledStatus);
+}
+
+/** Like toggleTaskLine, but moves the task to the next status (see cycledStatus). */
+export function cycleTaskLine(markdown, lineNo, expectedLine) {
+  return rewriteTaskStatus(markdown, lineNo, expectedLine, cycledStatus);
+}
+
+/**
+ * Adds "- [ ] text" as the last line of the note. The text may carry "!high"
+ * and "due:YYYY-MM-DD" like any task. Returns null for empty text.
+ */
+export function appendTask(markdown, text) {
+  const clean = String(text).replace(/\s+/g, " ").trim();
+  if (!clean) return null;
+  const eol = markdown.includes("\r\n") ? "\r\n" : "\n";
+  return markdown.replace(/(\r?\n)+$/, "") + eol + "- [ ] " + clean + eol;
 }

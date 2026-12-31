@@ -17,7 +17,7 @@ import { stripFrontmatter } from "../../frontmatter.js";
 import { stripFrontmatterEnabled, loadFrontmatterPrefs } from "../../frontmatterStore.js";
 import { findSpreadsheetBlocks, parseSpreadsheetJson, replaceSpreadsheetBlock } from "./markdownSpreadsheet.js";
 import { findMarkdownTables, parseMarkdownTable, replaceMarkdownTable } from "./markdownTable.js";
-import { findTasksBody, isTasksNote, parseTasks, replaceTasksBody, taskStats, toggleTaskLine } from "./markdownTasks.js";
+import { appendTask, cycleTaskLine, findTasksBody, isTasksNote, parseTasks, replaceTasksBody, taskStats, toggleTaskLine } from "./markdownTasks.js";
 import { getHideDone, setHideDone } from "./tasksPrefs.js";
 
 const props = defineProps({
@@ -629,24 +629,46 @@ function showTasksMessage(text) {
   setTimeout(() => msg.remove(), 5000);
 }
 
-// Ticks or unticks the index-th task of the note and saves, checked against the
-// version this viewer last saw (a change made elsewhere shows the conflict dialog).
-async function toggleTaskAt(index) {
+// Saves a changed note from the rendered tasks view, checked against the version
+// this viewer last saw (a change made elsewhere shows the conflict dialog).
+async function commitTasksMarkdown(newMarkdown, label) {
+  try {
+    const saved = await persistMarkdown(newMarkdown, label);
+    viewerInstance.setMarkdown(displayMarkdown(newMarkdown));
+    setTimeout(runPostProcessors, 50);
+    emit("saved", saved);
+    return true;
+  } catch (error) {
+    if (!error.conflict) showTasksMessage(error.message);
+    return false;
+  }
+}
+
+// Ticks or unticks the index-th task of the note (or, with cycle, moves it to its
+// next status) and saves.
+async function changeTaskAt(index, cycle = false) {
   const markdown = currentMarkdown || props.initialValue || '';
   const { body, tasks } = renderedTasks(markdown);
   const task = tasks[index];
-  const newMarkdown = task && toggleTaskLine(markdown, body.startLine + task.line, task.src);
+  const change = cycle ? cycleTaskLine : toggleTaskLine;
+  const newMarkdown = task && change(markdown, body.startLine + task.line, task.src);
   if (!newMarkdown) {
     showTasksMessage('This task no longer matches the note. Reload the note and try again.');
     return;
   }
-  try {
-    const saved = await persistMarkdown(newMarkdown, 'task');
-    viewerInstance.setMarkdown(displayMarkdown(newMarkdown));
-    setTimeout(runPostProcessors, 50);
-    emit("saved", saved);
-  } catch (error) {
-    if (!error.conflict) showTasksMessage(error.message);
+  await commitTasksMarkdown(newMarkdown, 'task');
+}
+
+// Adds a task from the quick-add field at the end of the tasks bar.
+async function quickAddTask(input) {
+  const newMarkdown = appendTask(currentMarkdown || props.initialValue || '', input.value);
+  if (!newMarkdown) return;
+  input.disabled = true;
+  if (await commitTasksMarkdown(newMarkdown, 'task')) {
+    // the note is drawn again shortly after saving; keep typing in the new field
+    setTimeout(() => viewerElement.value?.querySelector('.ft-tasks-add-input')?.focus(), 200);
+  } else {
+    input.disabled = false;
   }
 }
 
@@ -672,15 +694,28 @@ function bindTaskToggles(contents, markdown) {
     target.setAttribute('role', 'checkbox');
     target.setAttribute('aria-checked', String(li.classList.contains('checked')));
     target.setAttribute('aria-label', 'Toggle task');
+    // Click or Space/Enter ticks; with Shift (or a long press on a touch screen)
+    // the task moves to its next status instead.
+    let pressTimer = null;
+    let longPressed = false;
+    const endPress = () => { clearTimeout(pressTimer); pressTimer = null; };
+    target.addEventListener('pointerdown', (e) => {
+      if (e.pointerType !== 'touch') return;
+      longPressed = false;
+      pressTimer = setTimeout(() => { longPressed = true; changeTaskAt(index, true); }, 500);
+    });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach((type) => target.addEventListener(type, endPress));
+    target.addEventListener('contextmenu', (e) => { if (e.pointerType === 'touch' || longPressed) e.preventDefault(); });
     target.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
-      toggleTaskAt(index);
+      if (longPressed) { longPressed = false; return; }
+      changeTaskAt(index, e.shiftKey);
     });
     target.addEventListener('keydown', (e) => {
       if (e.key !== ' ' && e.key !== 'Enter') return;
       e.preventDefault();
-      toggleTaskAt(index);
+      changeTaskAt(index, e.shiftKey);
     });
   });
 }
@@ -702,7 +737,7 @@ function applyHideDone(contents, hide) {
 }
 
 function processTasksNote(el) {
-  el.querySelector('.ft-tasks-bar')?.remove();
+  el.querySelectorAll('.ft-tasks-bar, .ft-tasks-add').forEach((node) => node.remove());
   const markdown = currentMarkdown || props.initialValue || '';
   const contents = el.querySelector('.toastui-editor-contents');
   if (!contents || !isTasksNote(markdown)) return;
@@ -731,6 +766,21 @@ function processTasksNote(el) {
     bindTaskToggles(contents, markdown);
   }
   contents.prepend(bar);
+  if (props.title && !props.blocksReadonly) {
+    const form = document.createElement('form');
+    form.className = 'ft-tasks-add';
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'ft-tasks-add-input';
+    input.placeholder = 'Add a task… (e.g. Call Sam !high due:2027-01-15)';
+    input.setAttribute('aria-label', 'Add a task');
+    form.appendChild(input);
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      quickAddTask(input);
+    });
+    bar.after(form);
+  }
   decorateTaskMeta(contents);
 
   if (done) {
@@ -1301,6 +1351,10 @@ body.dark .ft-spreadsheet-error {
 .ft-tasks-edit { padding: 0.1rem 0.6rem; font-size: 0.75rem; color: rgb(var(--theme-text));
   background: rgb(var(--theme-background-elevated)); border: 1px solid rgb(var(--theme-border));
   border-radius: 0.375rem; cursor: pointer; }
+.ft-tasks-add { margin: 0 0 1rem; }
+.ft-tasks-add-input { width: 100%; padding: 0.3rem 0.6rem; font-size: 0.85rem; color: rgb(var(--theme-text));
+  background: rgb(var(--theme-background-elevated)); border: 1px solid rgb(var(--theme-border)); border-radius: 0.375rem; }
+.ft-tasks-add-input:focus-visible { outline: 2px solid rgb(var(--theme-brand)); outline-offset: 1px; }
 .ft-task-hidden { display: none; }
 .ft-tasks-msg { font-size: 0.75rem; color: #e11d48; }
 .ft-tasks-note li.task-list-item { position: relative; }

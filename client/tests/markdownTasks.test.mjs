@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   isTasksNote, findTasksBody, parseTasks, serializeTasks, replaceTasksBody, taskStats,
-  toggleTaskLine, toggledStatus, isDone, STATUSES, makeTasksNote, unmakeTasksNote, hasTaskLines, NEW_TASKS_NOTE,
+  toggleTaskLine, toggledStatus, isDone, cycledStatus, cycleTaskLine, appendTask, STATUSES, makeTasksNote, unmakeTasksNote, hasTaskLines, NEW_TASKS_NOTE,
 } from "../components/toastui/markdownTasks.js";
 
 const NOTE = [
@@ -177,4 +177,28 @@ test("task lines are recognised, and the starter note is a tasks note", () => {
   assert.ok(!hasTaskLines("- item\n[ ] not a list\ntext - [ ] mid line"));
   assert.ok(isTasksNote(NEW_TASKS_NOTE));
   assert.equal(taskStats(parseTasks(findTasksBody(NEW_TASKS_NOTE).text).items).total, 1);
+});
+
+test("status cycles open, in progress, done, cancelled, deferred, open", () => {
+  const seen = [" "];
+  for (let i = 0; i < 5; i++) seen.push(cycledStatus(seen[i]));
+  assert.deepEqual(seen, [" ", "/", "x", "-", ">", " "]);
+  assert.equal(cycledStatus("X"), "-");
+  assert.equal(cycledStatus("?"), " ");
+});
+
+test("cycleTaskLine changes one line only, keeps CRLF and refuses a changed line", () => {
+  const md = "---\r\ntype: tasks\r\n---\r\n- [ ] a !high\r\n- [x] b\r\n";
+  assert.equal(cycleTaskLine(md, 3, "- [ ] a !high"), md.replace("- [ ] a", "- [/] a"));
+  assert.equal(cycleTaskLine(md, 4, "- [x] b"), md.replace("- [x] b", "- [-] b"));
+  assert.equal(cycleTaskLine(md, 3, "- [ ] changed"), null);
+  assert.equal(cycleTaskLine("plain", 0, "plain"), null);
+});
+
+test("appendTask adds one task line at the end", () => {
+  assert.equal(appendTask("a\n- [ ] x\n\n\n", "  new   task !low "), "a\n- [ ] x\n- [ ] new task !low\n");
+  assert.equal(appendTask("a\r\n", "b"), "a\r\n- [ ] b\r\n");
+  assert.equal(appendTask("a", "b\nc"), "a\n- [ ] b c\n");
+  assert.equal(appendTask("a", "   "), null);
+  assert.equal(taskStats(parseTasks(findTasksBody(appendTask(NEW_TASKS_NOTE, "two")).text).items).total, 2);
 });
