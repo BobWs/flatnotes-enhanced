@@ -18,8 +18,8 @@ import { stripFrontmatter } from "../../frontmatter.js";
 import { stripFrontmatterEnabled, loadFrontmatterPrefs } from "../../frontmatterStore.js";
 import { findSpreadsheetBlocks, parseSpreadsheetJson, replaceSpreadsheetBlock } from "./markdownSpreadsheet.js";
 import { findMarkdownTables, parseMarkdownTable, replaceMarkdownTable } from "./markdownTable.js";
-import { appendTask, appendTaskToGroup, cycleTaskLine, findTasksBody, isTasksNote, parseTasks, replaceTasksBody, taskGroups, taskStats, toggleTaskLine } from "./markdownTasks.js";
-import { getCollapsedGroups, getHideDone, getQuickAddGroup, setCollapsedGroups, setHideDone, setQuickAddGroup } from "./tasksPrefs.js";
+import { appendTask, appendTaskToGroup, cycleTaskLine, findTasksBody, isTasksNote, parseTasks, replaceTasksBody, taskGroups, taskMatches, taskStats, toggleTaskLine, STATUSES } from "./markdownTasks.js";
+import { getCollapsedGroups, getHideDone, getQuickAddGroup, getTaskFilter, setCollapsedGroups, setHideDone, setQuickAddGroup, setTaskFilter } from "./tasksPrefs.js";
 
 const props = defineProps({
   initialValue: String,
@@ -681,9 +681,14 @@ async function quickAddTask(input, select, groups) {
   }
 }
 
-function bindTaskToggles(contents, markdown) {
-  const items = Array.from(contents.querySelectorAll('li.task-list-item, li.task-custom'))
+// The drawn tasks of the note, in note order.
+function taskListItems(contents) {
+  return Array.from(contents.querySelectorAll('li.task-list-item, li.task-custom'))
     .filter((li) => !li.closest('pre, .ft-spreadsheet-host'));
+}
+
+function bindTaskToggles(contents, markdown) {
+  const items = taskListItems(contents);
   if (items.length !== renderedTasks(markdown).tasks.length) return;
   items.forEach((li, index) => {
     let target;
@@ -746,7 +751,7 @@ function applyHideDone(contents, hide) {
 }
 
 function processTasksNote(el) {
-  el.querySelectorAll('.ft-tasks-bar, .ft-tasks-add').forEach((node) => node.remove());
+  el.querySelectorAll('.ft-tasks-bar, .ft-tasks-add, .ft-tasks-filter').forEach((node) => node.remove());
   const markdown = currentMarkdown || props.initialValue || '';
   const contents = el.querySelector('.toastui-editor-contents');
   if (!contents || !isTasksNote(markdown)) return;
@@ -806,6 +811,7 @@ function processTasksNote(el) {
   }
   decorateTaskMeta(contents);
   decorateGroups(contents, markdown);
+  addTaskFilter(contents, markdown, contents.querySelector('.ft-tasks-add') || bar);
 
   if (done) {
     const toggle = document.createElement('button');
@@ -824,6 +830,70 @@ function processTasksNote(el) {
     bar.insertBefore(toggle, bar.querySelector('.ft-tasks-edit'));
     refresh();
   }
+}
+
+// Hides the tasks that do not pass the filter (a task stays visible while one of
+// its subtasks passes). Returns { shown, total }, or null when no filter is set
+// or the drawn tasks do not line up with the parsed ones.
+function applyTaskFilter(contents, markdown, filter) {
+  contents.querySelectorAll('.ft-task-filtered').forEach((li) => li.classList.remove('ft-task-filtered'));
+  if (!filter.status && !filter.priority && !filter.due) return null;
+  const items = taskListItems(contents);
+  const tasks = renderedTasks(markdown).tasks;
+  if (items.length !== tasks.length) return null;
+  const today = new Date().toLocaleDateString('sv'); // YYYY-MM-DD
+  const passes = tasks.map((task) => taskMatches(task, filter, today));
+  items.forEach((li, i) => {
+    if (!passes[i] && !items.some((other, j) => passes[j] && li.contains(other))) li.classList.add('ft-task-filtered');
+  });
+  return { shown: passes.filter(Boolean).length, total: tasks.length };
+}
+
+const FILTER_FIELDS = [
+  { key: 'status', label: 'Status', options: [['', 'Any status'], ...STATUSES.map((s) => [s.v, s.label])] },
+  { key: 'priority', label: 'Priority', options: [['', 'Any priority'], ['high', 'High'], ['med', 'Medium'], ['low', 'Low'], ['none', 'No priority']] },
+  { key: 'due', label: 'Due', options: [['', 'Any due date'], ['overdue', 'Overdue'], ['today', 'Today'], ['week', 'Next 7 days'], ['none', 'No due date']] },
+];
+
+// The filter row under the tasks bar: status, priority and due date, kept per note in this browser.
+function addTaskFilter(contents, markdown, anchor) {
+  if (!renderedTasks(markdown).tasks.length) return;
+  const filter = getTaskFilter(props.title);
+  const row = document.createElement('div');
+  row.className = 'ft-tasks-filter';
+  const info = document.createElement('span');
+  info.className = 'ft-tasks-filter-info';
+  const clear = document.createElement('button');
+  clear.type = 'button';
+  clear.className = 'ft-tasks-edit';
+  clear.textContent = 'Clear filter';
+  const refresh = () => {
+    const result = applyTaskFilter(contents, markdown, filter);
+    info.textContent = result ? `Showing ${result.shown} of ${result.total}` : '';
+    clear.hidden = !(filter.status || filter.priority || filter.due);
+  };
+  FILTER_FIELDS.forEach(({ key, label, options }) => {
+    const select = document.createElement('select');
+    select.className = 'ft-tasks-filter-select';
+    select.setAttribute('aria-label', label);
+    options.forEach(([value, text]) => select.add(new Option(text, value)));
+    select.value = filter[key];
+    select.addEventListener('change', () => {
+      filter[key] = select.value;
+      setTaskFilter(props.title, filter);
+      refresh();
+    });
+    row.appendChild(select);
+  });
+  clear.addEventListener('click', () => {
+    filter.status = filter.priority = filter.due = '';
+    row.querySelectorAll('select').forEach((select) => { select.value = ''; });
+    setTaskFilter(props.title, filter);
+    refresh();
+  });
+  row.append(clear, info);
+  anchor.after(row);
+  refresh();
 }
 
 // A stable key for each group of a note: level, text and the number of earlier groups that look the same.
@@ -1451,6 +1521,11 @@ body.dark .ft-spreadsheet-error {
   color: rgb(var(--theme-text-muted)); border: 1px solid rgb(var(--theme-border)); border-radius: 999px; }
 .ft-hgroup-badge--done { color: rgb(var(--theme-brand)); border-color: rgb(var(--theme-brand)); }
 .toastui-editor-contents .ft-group-collapsed { display: none; }
+.ft-tasks-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0 0 1rem; }
+.ft-tasks-filter-select { padding: 0.15rem 0.4rem; font-size: 0.75rem; color: rgb(var(--theme-text));
+  background: rgb(var(--theme-background-elevated)); border: 1px solid rgb(var(--theme-border)); border-radius: 0.375rem; }
+.ft-tasks-filter-info { font-size: 0.75rem; color: rgb(var(--theme-text-muted)); }
+.toastui-editor-contents .ft-task-filtered { display: none; }
 .ft-task-hidden { display: none; }
 .ft-tasks-msg { font-size: 0.75rem; color: #e11d48; }
 .ft-tasks-note li.task-list-item { position: relative; }

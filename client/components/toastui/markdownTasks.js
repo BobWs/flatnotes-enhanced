@@ -317,3 +317,25 @@ export function appendTaskToGroup(markdown, text, groupLine, expectedHeading) {
   raw.splice(last + 1, 0, "- [ ] " + clean + cr);
   return raw.join("\n");
 }
+
+const dayOf = (date) =>
+  date.getFullYear() + "-" + String(date.getMonth() + 1).padStart(2, "0") + "-" + String(date.getDate()).padStart(2, "0");
+
+/**
+ * Whether a task passes a filter { status, priority, due }. An empty field
+ * accepts everything. status is a status marker; priority is high, med, low or
+ * none; due is overdue (open tasks only), today, week (today and the next six
+ * days) or none. today is "YYYY-MM-DD".
+ */
+export function taskMatches(task, filter, today) {
+  const { status = "", priority = "", due = "" } = filter;
+  if (status && (task.status === "X" ? "x" : task.status) !== status) return false;
+  if (priority && (task.priority || "none") !== priority) return false;
+  if (!due) return true;
+  if (due === "none") return !task.due;
+  if (!task.due) return false;
+  if (due === "overdue") return task.due < today && !isDone(task) && !isCancelled(task);
+  if (due === "today") return task.due === today;
+  const [y, m, d] = today.split("-").map(Number);
+  return task.due >= today && task.due <= dayOf(new Date(y, m - 1, d + 6));
+}

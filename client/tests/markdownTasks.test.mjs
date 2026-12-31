@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   isTasksNote, findTasksBody, parseTasks, serializeTasks, replaceTasksBody, taskStats,
-  toggleTaskLine, toggledStatus, isDone, cycledStatus, cycleTaskLine, appendTask, taskGroups, appendTaskToGroup, STATUSES, makeTasksNote, unmakeTasksNote, hasTaskLines, NEW_TASKS_NOTE,
+  toggleTaskLine, toggledStatus, isDone, cycledStatus, cycleTaskLine, appendTask, taskGroups, appendTaskToGroup, taskMatches, STATUSES, makeTasksNote, unmakeTasksNote, hasTaskLines, NEW_TASKS_NOTE,
 } from "../components/toastui/markdownTasks.js";
 
 const NOTE = [
@@ -248,4 +248,22 @@ test("a task added to a parent group goes above its sub-group", () => {
   const [a, sub] = taskGroups(parseTasks(findTasksBody(md).text).items).map((g) => g.heading);
   assert.equal(appendTaskToGroup(md, "in A", a.line, a.src), "## A\n- [ ] task\n- [ ] in A\n### sub\n- [ ] in sub\n## Next\n- [ ] n\n");
   assert.equal(appendTaskToGroup(md, "in sub 2", sub.line, sub.src), "## A\n- [ ] task\n### sub\n- [ ] in sub\n- [ ] in sub 2\n## Next\n- [ ] n\n");
+});
+
+test("taskMatches filters by status, priority and due date", () => {
+  const t = (line) => parseTasks(line).items[0];
+  const today = "2027-01-10";
+  const open = t("- [ ] a !high due:2027-01-09");
+  assert.ok(taskMatches(open, {}, today));
+  assert.ok(taskMatches(open, { status: " ", priority: "high", due: "overdue" }, today));
+  assert.ok(!taskMatches(open, { priority: "low" }, today));
+  assert.ok(!taskMatches(open, { status: "x" }, today));
+  assert.ok(!taskMatches(t("- [x] a due:2027-01-09"), { due: "overdue" }, today));
+  assert.ok(taskMatches(t("- [X] a"), { status: "x" }, today));
+  assert.ok(taskMatches(t("- [ ] a"), { priority: "none", due: "none" }, today));
+  assert.ok(taskMatches(t("- [ ] a due:2027-01-10"), { due: "today" }, today));
+  assert.ok(taskMatches(t("- [ ] a due:2027-01-16"), { due: "week" }, today));
+  assert.ok(!taskMatches(t("- [ ] a due:2027-01-17"), { due: "week" }, today));
+  assert.ok(!taskMatches(t("- [ ] a due:2027-01-09"), { due: "week" }, today));
+  assert.ok(taskMatches(t("- [ ] a due:2027-02-02"), { due: "week" }, "2027-01-28"));
 });
