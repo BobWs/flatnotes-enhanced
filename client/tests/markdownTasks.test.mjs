@@ -211,16 +211,17 @@ test("groups hold their tasks and sub-groups", () => {
   assert.deepEqual(groups.map((g) => g.heading.text), ["Home", "Garden", "Work"]);
   assert.deepEqual(groups.map((g) => taskStats(g.items).total), [3, 1, 1]);
   assert.deepEqual(groups.map((g) => taskStats(g.items).done), [1, 0, 0]);
-  assert.equal(groups[0].endLine, groups[2].heading.line);
-  assert.equal(groups[2].endLine, null);
+  assert.equal(groups[0].ownEndLine, groups[1].heading.line);
+  assert.equal(groups[1].ownEndLine, groups[2].heading.line);
+  assert.equal(groups[2].ownEndLine, null);
 });
 
 test("appendTaskToGroup adds at the end of the chosen group", () => {
   const items = parseTasks(findTasksBody(GROUPED).text).items;
   const [home, garden, work] = taskGroups(items).map((g) => g.heading);
   const at = (h, t) => appendTaskToGroup(GROUPED, t, h.line, h.src);
-  // Home ends after its sub-group Garden, before the blank line and "# Work"
-  assert.equal(at(home, "x"), GROUPED.replace("- [ ] c\n", "- [ ] c\n- [ ] x\n"));
+  // Home's own tasks stop at its sub-group Garden; below it the task would be Garden's
+  assert.equal(at(home, "x"), GROUPED.replace("- [x] b\n", "- [x] b\n- [ ] x\n"));
   assert.equal(at(garden, "y"), GROUPED.replace("- [ ] c\n", "- [ ] c\n- [ ] y\n"));
   assert.equal(at(work, "z"), GROUPED + "- [ ] z\n");
   assert.equal(at(work, " "), null);
@@ -240,4 +241,11 @@ test("a heading indented under a task is part of that task, not a group", () => 
   assert.deepEqual(groups.map((g) => g.heading.text), ["A new group", "Next"]);
   const [first] = groups;
   assert.equal(appendTaskToGroup(md, "z", first.heading.line, first.heading.src), md.replace("- [ ] yes\n", "- [ ] yes\n- [ ] z\n"));
+});
+
+test("a task added to a parent group goes above its sub-group", () => {
+  const md = "## A\n- [ ] task\n### sub\n- [ ] in sub\n## Next\n- [ ] n\n";
+  const [a, sub] = taskGroups(parseTasks(findTasksBody(md).text).items).map((g) => g.heading);
+  assert.equal(appendTaskToGroup(md, "in A", a.line, a.src), "## A\n- [ ] task\n- [ ] in A\n### sub\n- [ ] in sub\n## Next\n- [ ] n\n");
+  assert.equal(appendTaskToGroup(md, "in sub 2", sub.line, sub.src), "## A\n- [ ] task\n### sub\n- [ ] in sub\n- [ ] in sub 2\n## Next\n- [ ] n\n");
 });
