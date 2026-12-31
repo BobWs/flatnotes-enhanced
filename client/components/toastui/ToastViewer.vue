@@ -844,8 +844,7 @@ function decorateGroups(contents, markdown) {
   contents.querySelectorAll('.ft-hgroup-badge, .ft-hgroup-toggle').forEach((node) => node.remove());
   contents.querySelectorAll('.ft-group-collapsed').forEach((el) => el.classList.remove('ft-group-collapsed'));
   const groups = taskGroups(parseTasks(findTasksBody(markdown).text).items);
-  const headings = Array.from(contents.querySelectorAll('h1, h2, h3, h4, h5, h6'))
-    .filter((h) => !h.closest('pre, .ft-spreadsheet-host'));
+  const headings = Array.from(contents.children).filter((el) => /^H[1-6]$/.test(el.tagName));
   if (!groups.length || headings.length !== groups.length) return;
   const keys = groupKeys(groups);
   const collapsed = getCollapsedGroups(props.title);

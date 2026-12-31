@@ -272,9 +272,14 @@ export function appendTask(markdown, text) {
   return markdown.replace(/(\r?\n)+$/, "") + eol + "- [ ] " + clean + eol;
 }
 
+// A heading indented two or more spaces sits inside the list item above it
+// (Markdown draws it there), so it is not a group of its own.
+const isGroupHeading = (item) => item.type === "heading" && !item.src.startsWith("  ");
+
 /**
- * The groups of a parsed note: one per heading, with every item up to the next
- * heading of the same or a higher level (so a group includes its sub-groups).
+ * The groups of a parsed note: one per heading at the start of a line, with
+ * every item up to the next such heading of the same or a higher level (so a
+ * group includes its sub-groups).
  * endLine is the body line of the heading that ends the group, or null when
  * the group runs to the end of the note.
  * @returns {{heading: object, items: object[], endLine: number|null}[]}
@@ -282,9 +287,9 @@ export function appendTask(markdown, text) {
 export function taskGroups(items) {
   const groups = [];
   items.forEach((item, i) => {
-    if (item.type !== "heading") return;
+    if (!isGroupHeading(item)) return;
     let end = i + 1;
-    while (end < items.length && !(items[end].type === "heading" && items[end].level <= item.level)) end++;
+    while (end < items.length && !(isGroupHeading(items[end]) && items[end].level <= item.level)) end++;
     groups.push({ heading: item, items: items.slice(i + 1, end), endLine: end < items.length ? items[end].line : null });
   });
   return groups;

@@ -233,3 +233,11 @@ test("appendTaskToGroup keeps task notes, CRLF and refuses a changed heading", (
   assert.equal(appendTaskToGroup(md, "n", a.line, "# Other"), null);
   assert.equal(appendTaskToGroup(md, "n", 99, "# A"), null);
 });
+
+test("a heading indented under a task is part of that task, not a group", () => {
+  const md = "## A new group\n- [ ] test\n  ### sub group\n     - [ ] in sub\n- [ ] yes\n\n## Next\n- [ ] n\n";
+  const groups = taskGroups(parseTasks(findTasksBody(md).text).items);
+  assert.deepEqual(groups.map((g) => g.heading.text), ["A new group", "Next"]);
+  const [first] = groups;
+  assert.equal(appendTaskToGroup(md, "z", first.heading.line, first.heading.src), md.replace("- [ ] yes\n", "- [ ] yes\n- [ ] z\n"));
+});
