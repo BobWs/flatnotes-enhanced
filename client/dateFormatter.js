@@ -6,6 +6,7 @@
  *   formatDate(note.lastModified)          // timestamp seconds → date only
  *   formatDate(note.lastModified, true)    // timestamp seconds → date + time
  *   formatDateIso('2026-03-16T14:00:00')  // ISO string → date + time
+ *   formatDateYmd('2026-03-16')           // calendar date → date only
  *
  * Supported styles (map to Intl.DateTimeFormat options):
  *   short  → 02/06/2026          (numeric parts, most compact)
@@ -117,5 +118,29 @@ export function formatDateIso(iso) {
     return _getFormatter(locale, style, true).format(new Date(iso));
   } catch {
     return iso;
+  }
+}
+
+/**
+ * Format a plain calendar date ("YYYY-MM-DD", e.g. a task due date) using the
+ * user's locale/style preferences.  Date only, no time zone shift: the day is
+ * built from its parts so it never moves to the previous or next day.
+ * Returns the input unchanged if it is not a valid date.
+ *
+ * @param {string} ymd  - "YYYY-MM-DD"
+ * @returns {string}
+ */
+export function formatDateYmd(ymd) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd || "");
+  if (!m) return ymd;
+  const date = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  if (date.getMonth() !== Number(m[2]) - 1) return ymd;
+  try {
+    const store = useGlobalStore();
+    const locale = store.dateLocale || "system";
+    const style  = store.dateStyle  || "medium";
+    return _getFormatter(locale, style, false).format(date);
+  } catch {
+    return ymd;
   }
 }

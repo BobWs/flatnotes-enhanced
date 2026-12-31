@@ -13,6 +13,7 @@ import { loadHeaderColors, loadHighlightColors, loadQuoteStyle, hasAnyHeaderEnab
 import { TASK_ICONS } from "../../taskIcons.js";
 import { loadTaskIcons, getTaskIconColor, isTaskIconsEnabled } from "../../taskIconStore.js";
 import { updateNote } from "../../api.js";
+import { formatDateYmd } from "../../dateFormatter.js";
 import { stripFrontmatter } from "../../frontmatter.js";
 import { stripFrontmatterEnabled, loadFrontmatterPrefs } from "../../frontmatterStore.js";
 import { findSpreadsheetBlocks, parseSpreadsheetJson, replaceSpreadsheetBlock } from "./markdownSpreadsheet.js";
@@ -851,7 +852,8 @@ function decorateTaskMeta(root) {
       const open = !li.classList.contains('checked') && li.dataset.taskIcon !== '-';
       const chip = document.createElement('span');
       chip.className = 'ft-chip ft-chip--due' + (open && due < today ? ' ft-chip--late' : '');
-      chip.textContent = '📅 ' + due;
+      chip.textContent = '📅 ' + formatDateYmd(due);
+      chip.title = due;
       meta.appendChild(chip);
     }
     host.insertBefore(meta, lineEnd?.parentNode === host ? lineEnd : host.querySelector(':scope > ul, :scope > ol'));
