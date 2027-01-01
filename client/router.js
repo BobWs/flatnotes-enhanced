@@ -8,7 +8,7 @@ import Archive from "./views/Archive.vue";
 // Routes that are hidden in public showcase mode (FLATNOTES_SEARCH_DISABLED=true).
 // Direct URL navigation to these is redirected to home.
 const SHOWCASE_BLOCKED_ROUTES = new Set([
-  "search", "trash", "archive", "attachments", "templates", "settings", "bookmarks", "new", "shares",
+  "search", "trash", "archive", "attachments", "templates", "settings", "bookmarks", "new", "shares", "tasks",
 ]);
 
 const router = createRouter({
@@ -51,6 +51,11 @@ const router = createRouter({
       path: "/archive",
       name: "archive",
       component: () => import("./views/Archive.vue"),
+    },
+    {
+      path: "/tasks",
+      name: "tasks",
+      component: () => import("./views/Tasks.vue"),
     },
     {
       path: "/bookmarks",

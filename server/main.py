@@ -291,6 +291,7 @@ replace_base_href("client/dist/index.html", global_config.path_prefix)
 @router.get("/settings", include_in_schema=False)
 @router.get("/attachments", include_in_schema=False)
 @router.get("/shares", include_in_schema=False)
+@router.get("/tasks", include_in_schema=False)
 @router.get("/shared/{token}", include_in_schema=False)
 @router.get("/note/{title:path}", include_in_schema=False)
 def root(title: str = "", token: str = ""):
@@ -576,6 +577,13 @@ def get_tags(include_archived: bool = False):
 @router.get("/api/unusable-notes", dependencies=auth_deps)
 def get_unusable_notes():
     return note_storage.get_unusable_notes()
+
+
+@router.get("/api/tasks-notes", dependencies=auth_deps, response_model=List[Note])
+def get_tasks_notes():
+    if global_config.search_disabled:
+        return []
+    return note_storage.get_tasks_notes()
 
 
 @router.get("/api/root-notes", dependencies=auth_deps)
