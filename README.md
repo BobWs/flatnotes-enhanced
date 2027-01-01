@@ -68,28 +68,6 @@ Flatnotes-Enhanced elevates the original Flatnotes into a powerful, customizable
 - **Tasks notes** – A note with `type: tasks` in its header becomes a task list: progress bar, priority (`!high`) and due-date (`due:2027-01-15`) chips, clickable checkboxes and status icons (open, in progress, done, cancelled, deferred), and an **Edit tasks** window to add, move, group, sort and reorder tasks by drag and drop. Create one with **New Note > Tasks note**, or press **Tasks** on a note that has task lines. It stays plain Markdown. See [docs/tasks.md](docs/tasks.md).
 - **Hide done** – Hide finished tasks in a tasks note; remembered per note.
 
-### v1.24.1
-
-- **Fit columns fits the text** – It now measures each cell in the font it is shown in (bold, italic, font and size), so text is no longer cut off after fitting. Select one or more columns to fit only those; with nothing selected it fits all columns.
-- **Reset fill works on columns and rows** – Select a column or row and press None (fill) or the text-colour reset to clear every cell in it, also cells that had their own colour and cells coloured through the crossing row or column.
-
-### v1.24.0
-
-- **Select like in Excel** – Click a cell, a column letter or a row number; Shift+click or drag for a block, several columns or several rows. Fill, colors, bold, italic, font, size, wrap, alignment and number format apply to the whole selection, so the old *Apply to* switch is gone. Ctrl+A selects everything.
-- **Keyboard and clipboard** – Arrow keys, Shift+arrows, Tab and Enter move around; typing replaces a cell; Delete empties the selection; Ctrl+C, Ctrl+X and Ctrl+V copy, cut and paste blocks (also to and from Excel and Google Sheets).
-- **Line breaks in cells** – Press Alt+Enter in a cell or in the formula bar to start a new line.
-
-- **Desktop: no Apple Silicon installer for now** – The macOS Apple Silicon build is paused because GitHub's build machines for it were unavailable, which blocked releases. See the note in the [Desktop Edition](#desktop-edition) section.
-
-### v1.23.0
-
-- **Spreadsheet ribbon** – The spreadsheet toolbar is now a ribbon with Home, Rows & Columns, Style and Data tabs, grouped controls with icons and clear labels, and a visible *Apply to: Cell | Column | Row* switch (it starts on Cell). On a phone only the active tab is shown, in one scrollable row.
-- **Readable text colors** – *Auto* in the text-color row removes a text color so the text follows the theme. A text color picked on its own that cannot be read on the current theme is shown in a nearby readable shade; the saved color does not change. A text color chosen together with a fill color is never touched.
-- **Wrap text** – The *Wrap* button (Home → Alignment) shows long text on several lines for a cell, column or row. Rows grow to fit unless you set a row height. Text that is cut off shows in full when you hover it. Notes without wrap behave as before.
-
-### v1.22.1
-
-- **Spreadsheet tints in dark themes** – Cell, column and row tint colors now blend into dark themes the way callouts do, so text on a tinted cell stays readable. Light themes look the same as before, and your existing notes need no changes.
 
 - View [full changelog](https://github.com/BobWs/flatnotes-enhanced/releases) latest version
 - See the [Changelog](CHANGELOG.md) file for complete version history.
@@ -565,8 +543,8 @@ Flatnotes-Enhanced is also available as a **standalone desktop app** for Windows
 - `v1.26.0` – Tasks: add from the note, status cycling, group progress and collapse, filters
 - `v1.25.0` – Tasks notes (progress bar, due dates, priorities, Edit tasks window)
 - `v1.24.1` – Spreadsheet: Fit columns measures real text, reset fill on columns and rows
-- `v1.24.0` – Spreadsheet selection (ranges, columns, rows), copy and paste, Alt+Enter line breaks
-- `v1.23.0` – Spreadsheet ribbon, readable text colors, wrap text
+- `v1.24.0` – Spreadsheet: selection (ranges, columns, rows), copy and paste, Alt+Enter line breaks
+- `v1.23.0` – Spreadsheet: ribbon, readable text colors, wrap text
 - `v1.22.1` – Dark-theme tint fix for spreadsheets
 - `v1.22.0` – Spreadsheets in notes, table editor, formulas that follow row and column changes
 - `v1.21.1` – Linux desktop: working Quit menu item and Ctrl+Q, "All files" choice in the file dialog
