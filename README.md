@@ -54,7 +54,16 @@ Flatnotes-Enhanced elevates the original Flatnotes into a powerful, customizable
 
 ---
 
-## 🆕 What's New in v1.25.0
+## 🆕 What's New in v1.26.0
+
+- **Add tasks from the note** – An *Add a task* field under the progress bar adds a task to the end of the note or to a group you pick (above that group's sub-groups); the group is remembered per note.
+- **Change status in the note** – Shift+click a checkbox (or hold it on a touch screen) to move a task to its next status: open, in progress, done, cancelled, deferred.
+- **Group progress and collapse** – Each heading shows `done/total` and a button to collapse its group; remembered per note.
+- **Filter** – Show only tasks of one status, priority or due date (overdue, today, next 7 days, no date); remembered per note.
+- **Notes on tasks** – An *i* button after each task opens a one-line field; Enter adds the text as a note under the task (below its existing notes, above its subtasks) without opening the editor.
+- **Fix** – Task due dates follow your *Date Format* setting.
+
+### v1.25.0
 
 - **Tasks notes** – A note with `type: tasks` in its header becomes a task list: progress bar, priority (`!high`) and due-date (`due:2027-01-15`) chips, clickable checkboxes and status icons (open, in progress, done, cancelled, deferred), and an **Edit tasks** window to add, move, group, sort and reorder tasks by drag and drop. Create one with **New Note > Tasks note**, or press **Tasks** on a note that has task lines. It stays plain Markdown. See [docs/tasks.md](docs/tasks.md).
 - **Hide done** – Hide finished tasks in a tasks note; remembered per note.
@@ -523,11 +532,11 @@ Flatnotes-Enhanced is also available as a **standalone desktop app** for Windows
 
 | System | File |
 |--------|------|
-| Windows 10 and 11 | `Flatnotes_1.25.0_x64-setup.exe` |
+| Windows 10 and 11 | `Flatnotes_1.26.0_x64-setup.exe` |
 | macOS, Apple Silicon | *not built for now, see the note below* |
-| macOS, Intel | `Flatnotes_1.25.0_x64.dmg` |
-| Linux (Debian/Ubuntu) | `Flatnotes_1.25.0_amd64.deb` |
-| Linux (any distribution) | `Flatnotes_1.25.0_amd64.AppImage` |
+| macOS, Intel | `Flatnotes_1.26.0_x64.dmg` |
+| Linux (Debian/Ubuntu) | `Flatnotes_1.26.0_amd64.deb` |
+| Linux (any distribution) | `Flatnotes_1.26.0_amd64.AppImage` |
 
 > [!NOTE]
 > **No Apple Silicon installer for now.** GitHub's build machines for Apple Silicon Macs were unavailable for several days, and the desktop release cannot be published without all of its builds. Until they are back, releases contain the Windows, Linux and macOS Intel installers only. The last Apple Silicon installer is in release `desktop-v1.22.0`. On an Apple Silicon Mac you can also use the macOS Intel installer (`x64`), which macOS runs through Rosetta 2 (not tested on our side), or the Docker edition in your browser. The Apple Silicon build will return when the machines are available again.
@@ -553,6 +562,7 @@ Flatnotes-Enhanced is also available as a **standalone desktop app** for Windows
 ## Tags
 
 - `latest` – newest version (multi-arch: `linux/amd64` + `linux/arm64`)
+- `v1.26.0` – Tasks: add from the note, status cycling, group progress and collapse, filters
 - `v1.25.0` – Tasks notes (progress bar, due dates, priorities, Edit tasks window)
 - `v1.24.1` – Spreadsheet: Fit columns measures real text, reset fill on columns and rows
 - `v1.24.0` – Spreadsheet selection (ranges, columns, rows), copy and paste, Alt+Enter line breaks

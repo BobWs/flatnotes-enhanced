@@ -13,12 +13,13 @@ import { loadHeaderColors, loadHighlightColors, loadQuoteStyle, hasAnyHeaderEnab
 import { TASK_ICONS } from "../../taskIcons.js";
 import { loadTaskIcons, getTaskIconColor, isTaskIconsEnabled } from "../../taskIconStore.js";
 import { updateNote } from "../../api.js";
+import { formatDateYmd } from "../../dateFormatter.js";
 import { stripFrontmatter } from "../../frontmatter.js";
 import { stripFrontmatterEnabled, loadFrontmatterPrefs } from "../../frontmatterStore.js";
 import { findSpreadsheetBlocks, parseSpreadsheetJson, replaceSpreadsheetBlock } from "./markdownSpreadsheet.js";
 import { findMarkdownTables, parseMarkdownTable, replaceMarkdownTable } from "./markdownTable.js";
-import { findTasksBody, isTasksNote, parseTasks, replaceTasksBody, taskStats, toggleTaskLine } from "./markdownTasks.js";
-import { getHideDone, setHideDone } from "./tasksPrefs.js";
+import { addTaskNote, appendTask, appendTaskToGroup, cycleTaskLine, findTasksBody, isTasksNote, parseTasks, replaceTasksBody, taskGroups, taskMatches, taskStats, toggleTaskLine, STATUSES } from "./markdownTasks.js";
+import { getCollapsedGroups, getHideDone, getQuickAddGroup, getTaskFilter, setCollapsedGroups, setHideDone, setQuickAddGroup, setTaskFilter } from "./tasksPrefs.js";
 
 const props = defineProps({
   initialValue: String,
@@ -629,30 +630,65 @@ function showTasksMessage(text) {
   setTimeout(() => msg.remove(), 5000);
 }
 
-// Ticks or unticks the index-th task of the note and saves, checked against the
-// version this viewer last saw (a change made elsewhere shows the conflict dialog).
-async function toggleTaskAt(index) {
+// Saves a changed note from the rendered tasks view, checked against the version
+// this viewer last saw (a change made elsewhere shows the conflict dialog).
+async function commitTasksMarkdown(newMarkdown, label) {
+  try {
+    const saved = await persistMarkdown(newMarkdown, label);
+    viewerInstance.setMarkdown(displayMarkdown(newMarkdown));
+    setTimeout(runPostProcessors, 50);
+    emit("saved", saved);
+    return true;
+  } catch (error) {
+    if (!error.conflict) showTasksMessage(error.message);
+    return false;
+  }
+}
+
+// Ticks or unticks the index-th task of the note (or, with cycle, moves it to its
+// next status) and saves.
+async function changeTaskAt(index, cycle = false) {
   const markdown = currentMarkdown || props.initialValue || '';
   const { body, tasks } = renderedTasks(markdown);
   const task = tasks[index];
-  const newMarkdown = task && toggleTaskLine(markdown, body.startLine + task.line, task.src);
+  const change = cycle ? cycleTaskLine : toggleTaskLine;
+  const newMarkdown = task && change(markdown, body.startLine + task.line, task.src);
   if (!newMarkdown) {
     showTasksMessage('This task no longer matches the note. Reload the note and try again.');
     return;
   }
-  try {
-    const saved = await persistMarkdown(newMarkdown, 'task');
-    viewerInstance.setMarkdown(displayMarkdown(newMarkdown));
-    setTimeout(runPostProcessors, 50);
-    emit("saved", saved);
-  } catch (error) {
-    if (!error.conflict) showTasksMessage(error.message);
+  await commitTasksMarkdown(newMarkdown, 'task');
+}
+
+// Adds a task from the quick-add field at the end of the tasks bar.
+async function quickAddTask(input, select, groups) {
+  if (!input.value.trim()) return;
+  const markdown = currentMarkdown || props.initialValue || '';
+  const group = select && select.value !== '' ? groups[Number(select.value)] : null;
+  const newMarkdown = group
+    ? appendTaskToGroup(markdown, input.value, group.heading.line, group.heading.src)
+    : appendTask(markdown, input.value);
+  if (!newMarkdown) {
+    showTasksMessage('This group no longer matches the note. Reload the note and try again.');
+    return;
+  }
+  input.disabled = true;
+  if (await commitTasksMarkdown(newMarkdown, 'task')) {
+    // the note is drawn again shortly after saving; keep typing in the new field
+    setTimeout(() => viewerElement.value?.querySelector('.ft-tasks-add-input')?.focus(), 200);
+  } else {
+    input.disabled = false;
   }
 }
 
-function bindTaskToggles(contents, markdown) {
-  const items = Array.from(contents.querySelectorAll('li.task-list-item, li.task-custom'))
+// The drawn tasks of the note, in note order.
+function taskListItems(contents) {
+  return Array.from(contents.querySelectorAll('li.task-list-item, li.task-custom'))
     .filter((li) => !li.closest('pre, .ft-spreadsheet-host'));
+}
+
+function bindTaskToggles(contents, markdown) {
+  const items = taskListItems(contents);
   if (items.length !== renderedTasks(markdown).tasks.length) return;
   items.forEach((li, index) => {
     let target;
@@ -672,15 +708,28 @@ function bindTaskToggles(contents, markdown) {
     target.setAttribute('role', 'checkbox');
     target.setAttribute('aria-checked', String(li.classList.contains('checked')));
     target.setAttribute('aria-label', 'Toggle task');
+    // Click or Space/Enter ticks; with Shift (or a long press on a touch screen)
+    // the task moves to its next status instead.
+    let pressTimer = null;
+    let longPressed = false;
+    const endPress = () => { clearTimeout(pressTimer); pressTimer = null; };
+    target.addEventListener('pointerdown', (e) => {
+      if (e.pointerType !== 'touch') return;
+      longPressed = false;
+      pressTimer = setTimeout(() => { longPressed = true; changeTaskAt(index, true); }, 500);
+    });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach((type) => target.addEventListener(type, endPress));
+    target.addEventListener('contextmenu', (e) => { if (e.pointerType === 'touch' || longPressed) e.preventDefault(); });
     target.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
-      toggleTaskAt(index);
+      if (longPressed) { longPressed = false; return; }
+      changeTaskAt(index, e.shiftKey);
     });
     target.addEventListener('keydown', (e) => {
       if (e.key !== ' ' && e.key !== 'Enter') return;
       e.preventDefault();
-      toggleTaskAt(index);
+      changeTaskAt(index, e.shiftKey);
     });
   });
 }
@@ -702,7 +751,7 @@ function applyHideDone(contents, hide) {
 }
 
 function processTasksNote(el) {
-  el.querySelector('.ft-tasks-bar')?.remove();
+  el.querySelectorAll('.ft-tasks-bar, .ft-tasks-add, .ft-tasks-filter, .ft-task-note-btn, .ft-task-note-form').forEach((node) => node.remove());
   const markdown = currentMarkdown || props.initialValue || '';
   const contents = el.querySelector('.toastui-editor-contents');
   if (!contents || !isTasksNote(markdown)) return;
@@ -731,7 +780,42 @@ function processTasksNote(el) {
     bindTaskToggles(contents, markdown);
   }
   contents.prepend(bar);
-  decorateTaskMeta(contents);
+  let noteTargets = null; // drawn task -> parsed task, for the note buttons
+  if (props.title && !props.blocksReadonly) {
+    const drawn = taskListItems(contents);
+    const parsed = renderedTasks(markdown).tasks;
+    if (drawn.length === parsed.length) noteTargets = new Map(drawn.map((li, i) => [li, parsed[i]]));
+    const form = document.createElement('form');
+    form.className = 'ft-tasks-add';
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'ft-tasks-add-input';
+    input.placeholder = 'Add a task… (e.g. Call Sam !high due:2027-01-15)';
+    input.setAttribute('aria-label', 'Add a task');
+    const groups = taskGroups(parseTasks(findTasksBody(markdown).text).items);
+    const keys = groupKeys(groups);
+    let select = null;
+    if (groups.length) {
+      select = document.createElement('select');
+      select.className = 'ft-tasks-add-group';
+      select.setAttribute('aria-label', 'Add to group');
+      select.add(new Option('End of note', ''));
+      groups.forEach((g, i) => select.add(new Option('\u2007'.repeat(g.heading.level - 1) + g.heading.text, String(i))));
+      const saved = keys.indexOf(getQuickAddGroup(props.title));
+      select.value = saved >= 0 ? String(saved) : '';
+      select.addEventListener('change', () => setQuickAddGroup(props.title, select.value === '' ? '' : keys[Number(select.value)]));
+      form.appendChild(select);
+    }
+    form.appendChild(input);
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      quickAddTask(input, select, groups);
+    });
+    bar.after(form);
+  }
+  decorateTaskMeta(contents, noteTargets);
+  decorateGroups(contents, markdown);
+  addTaskFilter(contents, markdown, contents.querySelector('.ft-tasks-add') || bar);
 
   if (done) {
     const toggle = document.createElement('button');
@@ -752,8 +836,185 @@ function processTasksNote(el) {
   }
 }
 
+// Hides the tasks that do not pass the filter (a task stays visible while one of
+// its subtasks passes). Returns { shown, total }, or null when no filter is set
+// or the drawn tasks do not line up with the parsed ones.
+function applyTaskFilter(contents, markdown, filter) {
+  contents.querySelectorAll('.ft-task-filtered').forEach((li) => li.classList.remove('ft-task-filtered'));
+  if (!filter.status && !filter.priority && !filter.due) return null;
+  const items = taskListItems(contents);
+  const tasks = renderedTasks(markdown).tasks;
+  if (items.length !== tasks.length) return null;
+  const today = new Date().toLocaleDateString('sv'); // YYYY-MM-DD
+  const passes = tasks.map((task) => taskMatches(task, filter, today));
+  items.forEach((li, i) => {
+    if (!passes[i] && !items.some((other, j) => passes[j] && li.contains(other))) li.classList.add('ft-task-filtered');
+  });
+  return { shown: passes.filter(Boolean).length, total: tasks.length };
+}
+
+const FILTER_FIELDS = [
+  { key: 'status', label: 'Status', options: [['', 'Any status'], ...STATUSES.map((s) => [s.v, s.label])] },
+  { key: 'priority', label: 'Priority', options: [['', 'Any priority'], ['high', 'High'], ['med', 'Medium'], ['low', 'Low'], ['none', 'No priority']] },
+  { key: 'due', label: 'Due', options: [['', 'Any due date'], ['overdue', 'Overdue'], ['today', 'Today'], ['week', 'Next 7 days'], ['none', 'No due date']] },
+];
+
+// The filter row under the tasks bar: status, priority and due date, kept per note in this browser.
+function addTaskFilter(contents, markdown, anchor) {
+  if (!renderedTasks(markdown).tasks.length) return;
+  const filter = getTaskFilter(props.title);
+  const row = document.createElement('div');
+  row.className = 'ft-tasks-filter';
+  const info = document.createElement('span');
+  info.className = 'ft-tasks-filter-info';
+  const clear = document.createElement('button');
+  clear.type = 'button';
+  clear.className = 'ft-tasks-edit';
+  clear.textContent = 'Clear filter';
+  const refresh = () => {
+    const result = applyTaskFilter(contents, markdown, filter);
+    info.textContent = result ? `Showing ${result.shown} of ${result.total}` : '';
+    clear.hidden = !(filter.status || filter.priority || filter.due);
+  };
+  FILTER_FIELDS.forEach(({ key, label, options }) => {
+    const select = document.createElement('select');
+    select.className = 'ft-tasks-filter-select';
+    select.setAttribute('aria-label', label);
+    options.forEach(([value, text]) => select.add(new Option(text, value)));
+    select.value = filter[key];
+    select.addEventListener('change', () => {
+      filter[key] = select.value;
+      setTaskFilter(props.title, filter);
+      refresh();
+    });
+    row.appendChild(select);
+  });
+  clear.addEventListener('click', () => {
+    filter.status = filter.priority = filter.due = '';
+    row.querySelectorAll('select').forEach((select) => { select.value = ''; });
+    setTaskFilter(props.title, filter);
+    refresh();
+  });
+  row.append(clear, info);
+  anchor.after(row);
+  refresh();
+}
+
+// A stable key for each group of a note: level, text and the number of earlier groups that look the same.
+function groupKeys(groups) {
+  const seen = new Map();
+  return groups.map((g) => {
+    const base = g.heading.level + ':' + g.heading.text;
+    const n = (seen.get(base) || 0) + 1;
+    seen.set(base, n);
+    return base + '#' + n;
+  });
+}
+
+// Gives each heading of a tasks note a done/total badge and a button that
+// collapses the group (kept per note in this browser). Skipped when the
+// rendered headings do not line up with the parsed ones (for example "Title\n===").
+function decorateGroups(contents, markdown) {
+  contents.querySelectorAll('.ft-hgroup-badge, .ft-hgroup-toggle').forEach((node) => node.remove());
+  contents.querySelectorAll('.ft-group-collapsed').forEach((el) => el.classList.remove('ft-group-collapsed'));
+  const groups = taskGroups(parseTasks(findTasksBody(markdown).text).items);
+  const headings = Array.from(contents.children).filter((el) => /^H[1-6]$/.test(el.tagName));
+  if (!groups.length || headings.length !== groups.length) return;
+  const keys = groupKeys(groups);
+  const collapsed = getCollapsedGroups(props.title);
+  const level = (el) => Number(el.tagName[1]);
+
+  const refresh = () => {
+    contents.querySelectorAll('.ft-group-collapsed').forEach((el) => el.classList.remove('ft-group-collapsed'));
+    headings.forEach((h, i) => {
+      const hidden = collapsed.has(keys[i]);
+      const toggle = h.querySelector('.ft-hgroup-toggle');
+      toggle.textContent = hidden ? '▸' : '▾';
+      toggle.setAttribute('aria-expanded', String(!hidden));
+      toggle.title = hidden ? 'Show this group' : 'Hide this group';
+      if (!hidden) return;
+      for (let el = h.nextElementSibling; el && !(/^H[1-6]$/.test(el.tagName) && level(el) <= level(h)); el = el.nextElementSibling) {
+        el.classList.add('ft-group-collapsed');
+      }
+    });
+  };
+
+  headings.forEach((h, i) => {
+    const { total, done } = taskStats(groups[i].items.filter((it) => RENDERED_TASK_STATUS.has(it.status)));
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'ft-hgroup-toggle';
+    toggle.addEventListener('click', () => {
+      if (collapsed.has(keys[i])) collapsed.delete(keys[i]);
+      else collapsed.add(keys[i]);
+      setCollapsedGroups(props.title, collapsed);
+      refresh();
+    });
+    h.prepend(toggle);
+    if (total) {
+      const badge = document.createElement('span');
+      badge.className = 'ft-hgroup-badge' + (done === total ? ' ft-hgroup-badge--done' : '');
+      badge.textContent = `${done}/${total}`;
+      badge.title = `${done} of ${total} done`;
+      h.appendChild(badge);
+    }
+  });
+  refresh();
+}
+
+const NOTE_ICON_PATH = 'M11,9H13V7H11M12,20C7.59,20 4,16.41 4,12C4,7.59 7.59,4 12,4C16.41,4 20,7.59 20,12C20,16.41 16.41,20 12,20M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M11,17H13V11H11V17Z';
+
+// The "i" button after a task's chips: opens a one-line field under the task;
+// Enter adds the text as a note line under the task, Escape closes the field.
+function makeNoteButton(li, task) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'ft-task-note-btn';
+  button.title = 'Add a note to this task';
+  button.setAttribute('aria-label', 'Add a note to this task');
+  button.appendChild(createSvgIcon(NOTE_ICON_PATH, { width: '16', height: '16', fill: 'currentColor' }));
+  button.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const open = li.querySelector(':scope > .ft-task-note-form');
+    if (open) {
+      open.remove();
+      return;
+    }
+    const form = document.createElement('form');
+    form.className = 'ft-task-note-form';
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'ft-tasks-add-input';
+    input.placeholder = 'Add a note to this task…';
+    input.setAttribute('aria-label', 'Add a note to this task');
+    form.appendChild(input);
+    form.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      if (!input.value.trim()) return;
+      input.disabled = true;
+      const newMarkdown = addTaskNote(currentMarkdown || props.initialValue || '', task.line, task.src, input.value);
+      if (!newMarkdown) {
+        showTasksMessage('This task no longer matches the note. Reload the note and try again.');
+        form.remove();
+        return;
+      }
+      if (!(await commitTasksMarkdown(newMarkdown, 'task'))) input.disabled = false;
+    });
+    form.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape') {
+        ev.stopPropagation();
+        form.remove();
+      }
+    });
+    li.insertBefore(form, li.querySelector(':scope > ul, :scope > ol'));
+    input.focus();
+  });
+  return button;
+}
+
 // Turns "!high" and "due:2027-01-15" in the rendered task text into chips.
-function decorateTaskMeta(root) {
+function decorateTaskMeta(root, noteTargets) {
   const today = new Date().toLocaleDateString('sv'); // YYYY-MM-DD
   root.querySelectorAll('li').forEach((li) => {
     const hosts = [li, li.querySelector(':scope > p')].filter(Boolean);
@@ -788,24 +1049,34 @@ function decorateTaskMeta(root) {
         break;
       }
     });
-    if (!host || (!priority && !due)) return;
-    const meta = document.createElement('span');
-    meta.className = 'ft-task-meta';
-    if (priority) {
-      const chip = document.createElement('span');
-      chip.className = 'ft-chip ft-chip--' + priority;
-      chip.textContent = priority === 'med' ? 'medium' : priority;
-      meta.appendChild(chip);
-    }
-    if (due) {
-      const open = !li.classList.contains('checked') && li.dataset.taskIcon !== '-';
-      const chip = document.createElement('span');
-      chip.className = 'ft-chip ft-chip--due' + (open && due < today ? ' ft-chip--late' : '');
-      chip.textContent = '📅 ' + due;
-      meta.appendChild(chip);
-    }
-    host.insertBefore(meta, lineEnd?.parentNode === host ? lineEnd : host.querySelector(':scope > ul, :scope > ol'));
+    const noteTask = noteTargets?.get(li);
+    if (!noteTask && (!host || (!priority && !due))) return;
+    const lineHost = host || li.querySelector(':scope > p') || li;
+    const lineBreak = lineEnd?.parentNode === lineHost ? lineEnd : lineHost.querySelector(':scope > ul, :scope > ol');
+    if (host && (priority || due)) lineHost.insertBefore(makeTaskMeta(li, priority, due, today), lineBreak);
+    if (noteTask) lineHost.insertBefore(makeNoteButton(li, noteTask), lineBreak);
   });
+}
+
+// The priority and due-date chips of one task.
+function makeTaskMeta(li, priority, due, today) {
+  const meta = document.createElement('span');
+  meta.className = 'ft-task-meta';
+  if (priority) {
+    const chip = document.createElement('span');
+    chip.className = 'ft-chip ft-chip--' + priority;
+    chip.textContent = priority === 'med' ? 'medium' : priority;
+    meta.appendChild(chip);
+  }
+  if (due) {
+    const open = !li.classList.contains('checked') && li.dataset.taskIcon !== '-';
+    const chip = document.createElement('span');
+    chip.className = 'ft-chip ft-chip--due' + (open && due < today ? ' ft-chip--late' : '');
+    chip.textContent = '📅 ' + formatDateYmd(due);
+    chip.title = due;
+    meta.appendChild(chip);
+  }
+  return meta;
 }
 
 // ── Collapse state: Map<noteTitle, Set<groupKey>> ────────────────────────────
@@ -1301,6 +1572,30 @@ body.dark .ft-spreadsheet-error {
 .ft-tasks-edit { padding: 0.1rem 0.6rem; font-size: 0.75rem; color: rgb(var(--theme-text));
   background: rgb(var(--theme-background-elevated)); border: 1px solid rgb(var(--theme-border));
   border-radius: 0.375rem; cursor: pointer; }
+.ft-tasks-add { display: flex; gap: 0.5rem; margin: 0 0 1rem; }
+.ft-tasks-add-input { flex: 1; min-width: 0; padding: 0.3rem 0.6rem; font-size: 0.85rem; color: rgb(var(--theme-text));
+  background: rgb(var(--theme-background-elevated)); border: 1px solid rgb(var(--theme-border)); border-radius: 0.375rem; }
+.ft-tasks-add-input:focus-visible { outline: 2px solid rgb(var(--theme-brand)); outline-offset: 1px; }
+.ft-tasks-add-group { max-width: 40%; padding: 0.3rem 0.4rem; font-size: 0.85rem; color: rgb(var(--theme-text));
+  background: rgb(var(--theme-background-elevated)); border: 1px solid rgb(var(--theme-border)); border-radius: 0.375rem; }
+.ft-hgroup-toggle { margin-right: 0.35rem; padding: 0 0.2rem; font-size: 0.8em; line-height: 1; color: rgb(var(--theme-brand));
+  background: transparent; border: 0; cursor: pointer; }
+.ft-hgroup-toggle:focus-visible { outline: 2px solid rgb(var(--theme-brand)); outline-offset: 1px; border-radius: 3px; }
+.ft-hgroup-badge { margin-left: 0.6rem; padding: 0 0.45rem; font-size: 0.7rem; font-weight: 400; vertical-align: middle;
+  color: rgb(var(--theme-text-muted)); border: 1px solid rgb(var(--theme-border)); border-radius: 999px; }
+.ft-hgroup-badge--done { color: rgb(var(--theme-brand)); border-color: rgb(var(--theme-brand)); }
+.toastui-editor-contents .ft-group-collapsed { display: none; }
+.ft-tasks-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0 0 1rem; }
+.ft-tasks-filter-select { padding: 0.15rem 0.4rem; font-size: 0.75rem; color: rgb(var(--theme-text));
+  background: rgb(var(--theme-background-elevated)); border: 1px solid rgb(var(--theme-border)); border-radius: 0.375rem; }
+.ft-tasks-filter-info { font-size: 0.75rem; color: rgb(var(--theme-text-muted)); }
+.toastui-editor-contents .ft-task-filtered { display: none; }
+.ft-task-note-btn { display: inline-flex; vertical-align: middle; margin-left: 0.35rem; padding: 0; border: 0; background: transparent;
+  color: rgb(var(--theme-text-muted)); opacity: 0.45; cursor: pointer; pointer-events: auto; }
+.ft-task-note-btn:hover, .ft-task-note-btn:focus-visible { opacity: 1; color: rgb(var(--theme-brand)); }
+.ft-task-note-btn:focus-visible { outline: 2px solid rgb(var(--theme-brand)); outline-offset: 1px; border-radius: 3px; }
+.ft-task-note-form { margin: 0.3rem 0; pointer-events: auto; }
+@media (hover: none) { .ft-task-note-btn { padding: 0.4rem; margin: -0.4rem -0.25rem -0.4rem 0.1rem; opacity: 0.6; } }
 .ft-task-hidden { display: none; }
 .ft-tasks-msg { font-size: 0.75rem; color: #e11d48; }
 .ft-tasks-note li.task-list-item { position: relative; }

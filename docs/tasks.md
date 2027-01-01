@@ -34,11 +34,11 @@ Tags or `#pin` lines above the header are fine. The header is hidden in the rend
 
 | Part | Meaning |
 |---|---|
-| `# Heading` | A group. Groups can be collapsed in the Edit tasks window and show `done/total`. |
+| `# Heading` | A group. Groups can be collapsed and show `done/total`. |
 | Indented task | A subtask (spaces or tabs, any width). |
 | `[ ]` `[/]` `[x]` `[-]` `[>]` | Open, In progress, Done, Cancelled, Deferred. |
 | `!high` `!med` `!low` | Priority. |
-| `due:2027-01-15` | Due date (YYYY-MM-DD). Open tasks past their date show in red. |
+| `due:2027-01-15` | Due date (YYYY-MM-DD). Open tasks past their date show in red. In the rendered note it is shown in your Date Format setting. |
 | `#tag` | Stays in the text, so the tag system finds it. |
 
 Everything else (paragraphs, code blocks, blank lines) is kept exactly as written.
@@ -46,9 +46,14 @@ Everything else (paragraphs, code blocks, blank lines) is kept exactly as writte
 ## In the rendered note
 
 - Click a checkbox or status icon: open, in progress and deferred tasks become done; done and cancelled tasks become open. The change is saved at once. If the note was changed somewhere else in the meantime, the usual conflict dialog appears and nothing is overwritten.
+- **Add a task** (field under the bar): type the task, press Enter. `!high` and `due:2027-01-15` work in the text. The selector in front of the field picks where it goes: the end of the note, or the end of a group (above that group's sub-groups). The choice is remembered per note.
+- **Shift+click** a checkbox or status icon (on a touch screen: hold it for half a second) to move a task to its next status: open, in progress, done, cancelled, deferred.
+- Each heading shows `done/total` for its group (sub-groups included) and a ▾ button that collapses the group. A heading indented under a task belongs to that task and is not a group; write sub-groups with the heading at the start of the line.
+- **Notes** (the **i** button after a task's chips): opens a one-line field under the task. Enter adds the text as a note under the task, below its existing notes and above its subtasks; Escape or a second click on the button closes the field. One line per Enter. Text that would start a list, heading, quote, table, code block or rule gets a backslash in front, so a note never turns into a task. To change or remove a note, edit the note in the markdown editor.
+- **Filter** (row under the field): status, priority and due date (overdue, today, next 7 days, no date). A task stays visible while one of its subtasks matches. Remembered per note; **Clear filter** resets it.
 - **Hide done** hides finished tasks (a finished task that still has an open subtask stays). The choice is remembered per note in this browser.
 - The progress bar counts done tasks out of all tasks except cancelled ones.
-- Shared notes and previews show the list read-only.
+- Shared notes and previews show the list read-only: no field, no note button, no status changes. Collapsing groups, Hide done and the filter still work there.
 
 ## Edit tasks
 
