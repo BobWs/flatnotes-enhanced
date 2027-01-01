@@ -54,7 +54,13 @@ Flatnotes-Enhanced elevates the original Flatnotes into a powerful, customizable
 
 ---
 
-## 🆕 What's New in v1.26.0
+## 🆕 What's New in v1.27.0
+
+- **My tasks page** – *Menu > My tasks* collects the tasks of all your tasks notes in one place (archive and trash are left out), grouped by note with progress or as one list ordered by due date. Filter by status, priority or due date; *Hide done* is on by default. Your choices are remembered in the browser.
+- **Work on tasks there** – Tick a task, Shift+click (or hold on a touch screen) for the next status, add a note with the *i* button, or add a task to a note and group you pick. Every change is saved to the note the task comes from; if that note changed elsewhere, nothing is overwritten and the list reloads.
+- **Server** – A new `GET /api/tasks-notes` endpoint returns the notes that declare `type: tasks`; it only re-reads files that changed.
+
+### v1.26.0
 
 - **Add tasks from the note** – An *Add a task* field under the progress bar adds a task to the end of the note or to a group you pick (above that group's sub-groups); the group is remembered per note.
 - **Change status in the note** – Shift+click a checkbox (or hold it on a touch screen) to move a task to its next status: open, in progress, done, cancelled, deferred.
@@ -117,7 +123,7 @@ Flatnotes-Enhanced elevates the original Flatnotes into a powerful, customizable
 | Callout Blocks | Obsidian-style callouts (`> [!note]`) with custom colors and icons. |
 | Header Colors | Custom colors for H1-H6, with per-header enable/disable. |
 | Table Styling | Custom header colors and zebra striping. |
-| Tasks Notes | Task lists in plain Markdown with progress, due dates, priorities and an edit window (`docs/tasks.md`). |
+| Tasks Notes | Task lists in plain Markdown with progress, due dates, priorities, an edit window and a My tasks page across all tasks notes (`docs/tasks.md`). |
 | Spreadsheets | Editable spreadsheet blocks with formulas, column types and CSV import (`docs/spreadsheets.md`). |
 | Table Editor | Edit Markdown tables in a grid: rows, columns, alignment, sort, paste from Excel. |
 | Quote Styling | Custom border and background colors (separate for light/dark mode). |
@@ -510,11 +516,11 @@ Flatnotes-Enhanced is also available as a **standalone desktop app** for Windows
 
 | System | File |
 |--------|------|
-| Windows 10 and 11 | `Flatnotes_1.26.0_x64-setup.exe` |
+| Windows 10 and 11 | `Flatnotes_1.27.0_x64-setup.exe` |
 | macOS, Apple Silicon | *not built for now, see the note below* |
-| macOS, Intel | `Flatnotes_1.26.0_x64.dmg` |
-| Linux (Debian/Ubuntu) | `Flatnotes_1.26.0_amd64.deb` |
-| Linux (any distribution) | `Flatnotes_1.26.0_amd64.AppImage` |
+| macOS, Intel | `Flatnotes_1.27.0_x64.dmg` |
+| Linux (Debian/Ubuntu) | `Flatnotes_1.27.0_amd64.deb` |
+| Linux (any distribution) | `Flatnotes_1.27.0_amd64.AppImage` |
 
 > [!NOTE]
 > **No Apple Silicon installer for now.** GitHub's build machines for Apple Silicon Macs were unavailable for several days, and the desktop release cannot be published without all of its builds. Until they are back, releases contain the Windows, Linux and macOS Intel installers only. The last Apple Silicon installer is in release `desktop-v1.22.0`. On an Apple Silicon Mac you can also use the macOS Intel installer (`x64`), which macOS runs through Rosetta 2 (not tested on our side), or the Docker edition in your browser. The Apple Silicon build will return when the machines are available again.
@@ -540,6 +546,7 @@ Flatnotes-Enhanced is also available as a **standalone desktop app** for Windows
 ## Tags
 
 - `latest` – newest version (multi-arch: `linux/amd64` + `linux/arm64`)
+- `v1.27.0` – My tasks page: all tasks notes in one list, with actions
 - `v1.26.0` – Tasks: add from the note, status cycling, group progress and collapse, filters
 - `v1.25.0` – Tasks notes (progress bar, due dates, priorities, Edit tasks window)
 - `v1.24.1` – Spreadsheet: Fit columns measures real text, reset fill on columns and rows

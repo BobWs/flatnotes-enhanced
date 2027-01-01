@@ -13,6 +13,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.27.0] - 2027-01-01
+
+### Added
+- **My tasks** page (Menu > My tasks, `/tasks`): the tasks of all tasks notes in one place. *By note* shows a card per note with progress, groups, subtasks, notes and chips; *By due date* is one list ordered by due date, then priority. Filter by status, priority and due date; *Hide done* is on by default. Layout and filter are remembered in the browser. Archived and trashed notes are left out
+- On the My tasks page you can tick a task, move it to its next status (Shift+click, or hold on a touch screen), add a note to it with the *i* button, and add a task to a chosen note and group. Each change is saved to the note the task comes from and checked against the version the page loaded: if the note changed elsewhere, nothing is written and the list is reloaded
+- Server: `GET /api/tasks-notes` returns the notes that declare `type: tasks` (archive and trash excluded), with content. It looks at the first 4 KB of each file and remembers the result until the file changes
+
+---
+
 ## [1.26.0] - 2026-12-31
 
 ### Added

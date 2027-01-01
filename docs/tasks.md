@@ -61,6 +61,17 @@ Add, delete, move (Alt+Up/Down, buttons or drag), indent (Tab / Shift+Tab), grou
 
 The window only rewrites tasks you changed. If the note changed while the window was open, it refuses to save instead of overwriting.
 
+## My tasks page
+
+*Menu > My tasks* shows the tasks of all your tasks notes in one place. Archived and trashed notes are left out; move a note back and it returns.
+
+- **By note**: a card per note with its name (a link), progress, groups, subtasks, notes under tasks and the priority and due-date chips.
+- **By due date**: one list ordered by due date (no date last), then priority, then note. Each row names its note and group.
+- **Filter** by status, priority and due date, as in a note. **Hide done** is on by default; *Show done* brings finished and cancelled tasks back. The layout and the filter are remembered in this browser.
+- **Work on tasks**: click the status symbol to tick or untick; Shift+click (on a touch screen: hold it) for the next status; the **i** button adds a note under the task; the form on top adds a task to the note and group you choose.
+- Every change is saved to the note the task comes from. If that note was changed elsewhere in the meantime, nothing is written over it: a message is shown and the list is reloaded.
+- Task text is shown as plain text here (for example `**bold**` appears as typed). Open the note to see it formatted.
+
 ## Good to know
 
 - Task lines inside code blocks and block quotes are not tasks.
