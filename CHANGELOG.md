@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Tasks notes: **Shift+click** on a checkbox or status icon (or a long press on a touch screen) moves the task to its next status: open, in progress, done, cancelled, deferred
 - Tasks notes: every heading shows `done/total` for its group and a button that collapses the group. Collapsed groups are remembered per note and also work in read-only views. A heading indented under a task is part of that task and is not a group
 - Tasks notes: a **filter** row (status, priority, due date: overdue, today, next 7 days, no date). A task stays visible while one of its subtasks matches. Remembered per note, with "Showing X of Y"
+- Tasks notes: an **i button** after each task's chips opens a one-line field; Enter adds the text as a note line under the task, below its existing notes and above its subtasks, indented so it stays part of the task. Text that would start a list, heading, quote, table, code block or rule is escaped with a backslash, so a note never becomes a task or changes the layout. Read-only views (share links, previews) have no button; on touch screens the button has a larger tap area
 
 ### Fixed
 - Due dates in the rendered tasks view follow the Date Format preference (Settings > Account Preferences) instead of showing `YYYY-MM-DD`. The date field in the Edit tasks window is the browser's own date picker and follows the browser language

@@ -60,6 +60,7 @@ Flatnotes-Enhanced elevates the original Flatnotes into a powerful, customizable
 - **Change status in the note** – Shift+click a checkbox (or hold it on a touch screen) to move a task to its next status: open, in progress, done, cancelled, deferred.
 - **Group progress and collapse** – Each heading shows `done/total` and a button to collapse its group; remembered per note.
 - **Filter** – Show only tasks of one status, priority or due date (overdue, today, next 7 days, no date); remembered per note.
+- **Notes on tasks** – An *i* button after each task opens a one-line field; Enter adds the text as a note under the task (below its existing notes, above its subtasks) without opening the editor.
 - **Fix** – Task due dates follow your *Date Format* setting.
 
 ### v1.25.0
