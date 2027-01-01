@@ -18,6 +18,26 @@
       </button>
     </div>
 
+    <!-- Add a task to a note -->
+    <form v-if="notes.length" class="mb-3 flex flex-wrap items-center gap-2" @submit.prevent="addTask">
+      <select v-model="addTitle" aria-label="Note" class="max-w-[40%] rounded-md border border-theme-border bg-theme-background-elevated px-2 py-1.5 text-sm text-theme-text">
+        <option v-for="note in notes" :key="note.title" :value="note.title">{{ note.title }}</option>
+      </select>
+      <select v-if="addGroups.length" v-model="addGroup" aria-label="Group" class="max-w-[30%] rounded-md border border-theme-border bg-theme-background-elevated px-2 py-1.5 text-sm text-theme-text">
+        <option value="">End of note</option>
+        <option v-for="(group, i) in addGroups" :key="i" :value="String(i)">{{ "\u2007".repeat(group.heading.level - 1) + group.heading.text }}</option>
+      </select>
+      <input
+        ref="addInput"
+        v-model="addText"
+        type="text"
+        class="min-w-0 flex-1 rounded-md border border-theme-border bg-theme-background-elevated px-2 py-1.5 text-sm text-theme-text"
+        placeholder="Add a task… (e.g. Call Sam !high due:2027-01-15)"
+        aria-label="Add a task"
+        :disabled="saving"
+      />
+    </form>
+
     <!-- Layout, filter and Hide done -->
     <div v-if="notes.length" class="mb-4 flex flex-wrap items-center gap-2">
       <div class="flex overflow-hidden rounded-md border border-theme-border" role="group" aria-label="Layout">
@@ -94,7 +114,17 @@
               {{ entry.item.text }}
             </div>
             <div v-else class="py-0.5" :style="{ paddingLeft: entry.item.depth * 1.25 + 'rem' }">
-              <task-row :task="entry.item" :today="today" />
+              <TaskRow
+                :task="entry.item"
+                :today="today"
+                :note-open="noteField === taskKey(note.title, entry.item)"
+                :disabled="saving"
+                @toggle="toggle(note.title, entry.item)"
+                @cycle="cycle(note.title, entry.item)"
+                @open-note="openNote(taskKey(note.title, entry.item))"
+                @close-note="noteField = null"
+                @save-note="(text) => saveNote(note.title, entry.item, text)"
+              />
             </div>
           </template>
         </section>
@@ -107,7 +137,17 @@
           :key="row.title + ':' + row.task.id"
           class="mb-1 rounded-lg border border-theme-border bg-theme-background-elevated px-3 py-2"
         >
-          <task-row :task="row.task" :today="today" />
+          <TaskRow
+            :task="row.task"
+            :today="today"
+            :note-open="noteField === taskKey(row.title, row.task)"
+            :disabled="saving"
+            @toggle="toggle(row.title, row.task)"
+            @cycle="cycle(row.title, row.task)"
+            @open-note="openNote(taskKey(row.title, row.task))"
+            @close-note="noteField = null"
+            @save-note="(text) => saveNote(row.title, row.task, text)"
+          />
           <div class="ml-6 mt-0.5 text-xs text-theme-text-very-muted">
             <router-link :to="{ name: 'note', params: { title: row.title } }" class="hover:underline">{{ nameOf(row.title) }}</router-link>
             <span v-if="row.group"> › {{ row.group }}</span>
@@ -119,14 +159,23 @@
 </template>
 
 <script setup>
-import { STATUSES } from "../components/toastui/markdownTasks.js";
 import { useToast } from "primevue/usetoast";
-import { computed, defineComponent, h, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onMounted, ref, watch } from "vue";
 
-import { apiErrorHandler, getTasksNotes } from "../api.js";
+import { apiErrorHandler, getTasksNotes, updateNote } from "../api.js";
 import LoadingIndicator from "../components/LoadingIndicator.vue";
-import { formatDateYmd } from "../dateFormatter.js";
-import { dueList, loadTasksNotes, openCounts, visibleEntries } from "../myTasks.js";
+import TaskRow from "../components/TaskRow.vue";
+import {
+  STATUSES,
+  addTaskNote,
+  appendTask,
+  appendTaskToGroup,
+  cycleTaskLine,
+  taskGroups,
+  toggleTaskLine,
+} from "../components/toastui/markdownTasks.js";
+import { getToastOptions } from "../helpers.js";
+import { dueList, loadTasksNotes, openCounts, parseTasksNote, visibleEntries } from "../myTasks.js";
 
 const LAYOUTS = [
   { value: "note", label: "By note" },
@@ -137,7 +186,6 @@ const FILTER_FIELDS = [
   { key: "priority", label: "Priority", options: [["", "Any priority"], ["high", "High"], ["med", "Medium"], ["low", "Low"], ["none", "No priority"]] },
   { key: "due", label: "Due", options: [["", "Any due date"], ["overdue", "Overdue"], ["today", "Today"], ["week", "Next 7 days"], ["none", "No due date"]] },
 ];
-const STATUS_GLYPH = { " ": "☐", x: "☑", X: "☑", "/": "◐", "-": "✕", ">": "→" };
 const STORAGE_KEY = "ft.myTasks";
 
 // What was chosen last time on this page, kept in this browser.
@@ -197,29 +245,93 @@ const nameOf = (title) => title.slice(title.lastIndexOf("/") + 1);
 const folderOf = (title) => (title.includes("/") ? title.slice(0, title.lastIndexOf("/")) : "");
 const percent = (stats) => (stats.total ? Math.round((stats.done / stats.total) * 100) : 0);
 
-// One task: status symbol, text, priority and due-date chips, and its notes.
-const TaskRow = defineComponent({
-  name: "TaskRow",
-  props: { task: { type: Object, required: true }, today: { type: String, required: true } },
-  setup(props) {
-    return () => {
-      const { task } = props;
-      const finished = task.status === "x" || task.status === "X" || task.status === "-";
-      const late = task.due && task.due < props.today && !finished;
-      const chips = [];
-      if (task.priority) chips.push(h("span", { class: ["mytasks-chip", "mytasks-chip-" + task.priority] }, task.priority === "med" ? "medium" : task.priority));
-      if (task.due) chips.push(h("span", { class: ["mytasks-chip", late ? "mytasks-chip-late" : ""], title: task.due }, "📅 " + formatDateYmd(task.due)));
-      return h("div", [
-        h("div", { class: "flex items-baseline gap-2" }, [
-          h("span", { class: "w-4 shrink-0 text-center text-theme-text-muted", "aria-label": "status" }, STATUS_GLYPH[task.status] || "•"),
-          h("span", { class: ["min-w-0 break-words text-sm", finished ? "text-theme-text-very-muted line-through" : "text-theme-text"] }, task.text),
-          ...chips,
-        ]),
-        ...task.notes.map((line) => h("div", { class: "ml-6 text-xs text-theme-text-muted" }, line.trim())),
-      ]);
-    };
-  },
+const taskKey = (title, task) => title + ":" + task.line;
+
+// ── Changing tasks ──────────────────────────────────────────────────────────
+// Every change is written to the note the task comes from, checked against the
+// version this page loaded. If the note changed elsewhere, or the task is no
+// longer where it was, nothing is written and the list is reloaded.
+const saving = ref(false);
+const noteField = ref(null); // taskKey of the task whose note field is open
+
+async function change(title, build, done) {
+  if (saving.value) return false;
+  const note = notes.value.find((n) => n.title === title);
+  if (!note) return false;
+  saving.value = true;
+  try {
+    const newContent = build(note);
+    if (!newContent) {
+      toast.add(getToastOptions(`This task no longer matches '${nameOf(title)}'. The list was reloaded.`, "Not saved", "warn"));
+      await load();
+      return false;
+    }
+    const saved = await updateNote(title, title, newContent, note.lastModified);
+    const updated = parseTasksNote({ title, content: newContent, lastModified: saved.lastModified });
+    notes.value = notes.value.map((n) => (n.title === title && updated ? updated : n));
+    if (done) toast.add(getToastOptions(done, "Success", "success"));
+    return true;
+  } catch (error) {
+    if (error.response?.status === 412) {
+      toast.add(getToastOptions(`'${nameOf(title)}' was changed elsewhere, so nothing was saved. The list was reloaded.`, "Not saved", "warn"));
+      await load();
+    } else {
+      apiErrorHandler(error, toast);
+    }
+    return false;
+  } finally {
+    saving.value = false;
+  }
+}
+
+const toggle = (title, task) => change(title, (n) => toggleTaskLine(n.content, n.bodyStart + task.line, task.src));
+const cycle = (title, task) => change(title, (n) => cycleTaskLine(n.content, n.bodyStart + task.line, task.src));
+const openNote = (key) => { noteField.value = noteField.value === key ? null : key; };
+async function saveNote(title, task, text) {
+  if (await change(title, (n) => addTaskNote(n.content, task.line, task.src, text))) noteField.value = null;
+}
+
+// ── Add a task to a note ────────────────────────────────────────────────────
+const ADD_NOTE_KEY = "ft.myTasks.addNote";
+const addTitle = ref("");
+const addGroup = ref(""); // "" = end of note, else index into addGroups
+const addText = ref("");
+const addInput = ref(null);
+const addGroups = computed(() => taskGroups(notes.value.find((n) => n.title === addTitle.value)?.items || []));
+
+watch(notes, (list) => {
+  if (list.some((n) => n.title === addTitle.value)) return;
+  let remembered = "";
+  try {
+    remembered = localStorage.getItem(ADD_NOTE_KEY) || "";
+  } catch {
+    // storage unavailable: start with the first note
+  }
+  addTitle.value = list.some((n) => n.title === remembered) ? remembered : list[0]?.title || "";
 });
+watch(addTitle, (title) => {
+  addGroup.value = "";
+  try {
+    localStorage.setItem(ADD_NOTE_KEY, title);
+  } catch {
+    // storage unavailable: the choice then lasts until the page is left
+  }
+});
+
+async function addTask() {
+  const text = addText.value;
+  if (!text.trim() || !addTitle.value) return;
+  const group = addGroup.value === "" ? null : addGroups.value[Number(addGroup.value)];
+  const added = await change(
+    addTitle.value,
+    (n) => (group ? appendTaskToGroup(n.content, text, group.heading.line, group.heading.src) : appendTask(n.content, text)),
+    `Task added to '${nameOf(addTitle.value)}' ✓`,
+  );
+  if (!added) return;
+  addText.value = "";
+  await nextTick();
+  addInput.value?.focus();
+}
 
 async function load() {
   loading.value = true;
@@ -238,12 +350,3 @@ async function load() {
 
 onMounted(load);
 </script>
-
-<style>
-.mytasks-chip { display: inline-block; padding: 0 0.45rem; font-size: 0.7rem; border-radius: 999px;
-  border: 1px solid rgb(var(--theme-border)); color: rgb(var(--theme-text-muted)); white-space: nowrap; }
-.mytasks-chip-high { color: #e11d48; border-color: #e11d48; }
-.mytasks-chip-med { color: #d97706; border-color: #d97706; }
-.mytasks-chip-low { color: #0284c7; border-color: #0284c7; }
-.mytasks-chip-late { color: #e11d48; border-color: #e11d48; font-weight: 600; }
-</style>

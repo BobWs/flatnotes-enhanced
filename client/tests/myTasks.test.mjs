@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { dueList, loadTasksNotes, openCounts, taskPasses, visibleEntries } from "../myTasks.js";
+import { toggleTaskLine } from "../components/toastui/markdownTasks.js";
+import { dueList, loadTasksNotes, openCounts, parseTasksNote, taskPasses, visibleEntries } from "../myTasks.js";
 
 const TODAY = "2027-01-10";
 const PLAN = `---
@@ -69,4 +70,13 @@ test("the due list orders by date, then priority, with undated tasks last", () =
 
 test("open and overdue counts leave out done and cancelled tasks", () => {
   assert.deepEqual(openCounts(loaded, TODAY), { open: 6, overdue: 1 });
+});
+
+test("a task line from a loaded note can be written back to the whole note", () => {
+  const plan = loaded[1];
+  const task = plan.items.find((i) => i.text === "soon");
+  const changed = toggleTaskLine(plan.content, plan.bodyStart + task.line, task.src);
+  assert.equal(changed, PLAN.replace("- [ ] soon", "- [x] soon"));
+  assert.equal(parseTasksNote({ title: "plan", content: changed, lastModified: 9 }).stats.done, 2);
+  assert.equal(parseTasksNote({ title: "plain", content: "text" }), null);
 });

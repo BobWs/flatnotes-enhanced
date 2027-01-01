@@ -18,18 +18,24 @@ import {
 const PRIORITY_RANK = { high: 0, med: 1, low: 2 };
 
 /**
- * Keeps the notes that really are tasks notes and parses them.
- * @param {{title: string, content: string, lastModified: number}[]} notes
- * @returns {{title: string, lastModified: number, items: object[], stats: {done: number, total: number}}[]}
+ * Parses one tasks note. content is kept with bodyStart (the note line where the
+ * tasks body begins), so a change to a task, whose `line` counts from the body,
+ * can be written back to the whole note.
+ * @param {{title: string, content: string, lastModified: number}} note
+ * @returns {{title: string, lastModified: number, content: string, bodyStart: number, items: object[], stats: {done: number, total: number}}|null}
+ *   null when the note is not a tasks note
  */
+export function parseTasksNote(note) {
+  const content = note.content || "";
+  if (!isTasksNote(content)) return null;
+  const body = findTasksBody(content);
+  const items = parseTasks(body.text).items;
+  return { title: note.title, lastModified: note.lastModified, content, bodyStart: body.startLine, items, stats: taskStats(items) };
+}
+
+/** Keeps the notes that really are tasks notes and parses them, ordered by title. */
 export function loadTasksNotes(notes) {
-  return notes
-    .filter((note) => isTasksNote(note.content || ""))
-    .map((note) => {
-      const items = parseTasks(findTasksBody(note.content).text).items;
-      return { title: note.title, lastModified: note.lastModified, items, stats: taskStats(items) };
-    })
-    .sort((a, b) => a.title.localeCompare(b.title));
+  return notes.map(parseTasksNote).filter(Boolean).sort((a, b) => a.title.localeCompare(b.title));
 }
 
 /** Whether a task passes the filter (status, priority, due) and the Hide done switch. */
