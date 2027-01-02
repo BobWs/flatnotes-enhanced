@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [1.27.0] - 2027-01-01
+## [1.27.0] - 2027-01-02
 
 ### Added
 - **My tasks** page (Menu > My tasks, `/tasks`): the tasks of all tasks notes in one place. *By note* shows a card per note with progress, groups, subtasks, notes and chips; *By due date* is one list ordered by due date, then priority. Filter by status, priority and due date; *Hide done* is on by default. Layout and filter are remembered in the browser. Archived and trashed notes are left out
@@ -26,7 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [1.26.0] - 2026-12-31
+## [1.26.0] - 2027-01-01
 
 ### Added
 - Tasks notes: an **Add a task** field under the progress bar. Enter adds `- [ ] text` at the end of the note, or at the end of the group chosen in the selector next to it (above that group's sub-groups, so the task does not become part of a sub-group). `!high` and `due:` work in the text. The chosen group is remembered per note
@@ -40,7 +40,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [1.25.0] - 2026-12-30
+## [1.25.0] - 2026-12-31
 
 ### Added
 - Tasks notes: a note with `type: tasks` in its frontmatter is shown as a task list with a progress bar, priority (`!high`, `!med`, `!low`) and due-date (`due:YYYY-MM-DD`) chips, clickable checkboxes and status icons, and an **Edit tasks** window. Statuses are Open `[ ]`, In progress `[/]`, Done `[x]`, Cancelled `[-]` and Deferred `[>]`; cancelled tasks are left out of the progress count. Headings are groups, indented tasks are subtasks, and text on the lines under a task stays with it. See `docs/tasks.md`
@@ -54,7 +54,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [1.24.1] - 2026-12-29
+## [1.24.1] - 2026-12-30
 
 ### Fixed
 - Spreadsheet "Fit columns" measures each cell in the font it is drawn in (bold, italic, per-cell font and size), so text is no longer cut off after fitting. Wrapped cells ask for up to the width a wrapped column is held to. Select whole columns to fit only those; with no column selected it fits all columns (the button reads "Fit selected" while columns are selected)
@@ -63,7 +63,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [1.24.0] - 2026-12-28
+## [1.24.0] - 2026-12-29
 
 ### Added
 - Spreadsheet selection like Excel: click a cell to select it, click a column letter or row number to select the whole column or row, Shift+click or drag for a block of cells, several columns or several rows. Ctrl+A and the corner square select everything. The ribbon shows the selection (for example `B2:C4`)
@@ -78,7 +78,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [1.23.0] - 2026-12-27
+## [1.23.0] - 2026-12-28
 
 ### Added
 - Spreadsheet toolbar redesigned as a ribbon with Home, Rows & Columns, Style and Data tabs, captioned groups and icons. The scope switch is now a visible "Apply to: Cell | Column | Row" control and starts on Cell (it used to start on Column). On phones only the active tab is shown, in one scrollable row
@@ -94,7 +94,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [1.22.1] - 2026-12-24
+## [1.22.1] - 2026-12-25
 
 ### Fixed
 - Spreadsheet tint colors in dark themes: they were drawn as solid pale colors, which made the cell text hard to read. They now blend into the dark background like callouts. Light themes and saved notes are unchanged. A cell that has both a tint and its own text color keeps the solid tint, because the two were chosen together
@@ -138,7 +138,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [1.20.0] - 2026-12-06
+## [1.20.0] - 2026-12-09
 
 ### Added
 - The folder sidebar lists notes that are not in any folder ("Unfiled notes", or "Notes" when there are no folders at all, opened by default). A note can be dragged onto it to move it out of its folder. New route `GET /api/root-notes`. `_trash`, `_archive` and `_templates` stay hidden
@@ -150,7 +150,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [1.19.0] - 2026-12-05
+## [1.19.0] - 2026-12-06
 
 ### Added
 - **Desktop edition** (Windows, macOS on Apple Silicon and Intel, Linux): a standalone app that opens a folder of markdown notes. It bundles the server, listens on the local machine only and stores its own state outside the notes folder. Installers are unsigned; see `docs/desktop/INSTALL.md`
@@ -342,7 +342,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [1.14.2] - 2026-09-06
+## [1.14.2] - 2026-09-05
 
 ### Fixed
 - **Clipboard copy on HTTP** – Share links can now be copied when accessing the app over plain HTTP (non-HTTPS)
@@ -555,7 +555,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [1.10.0] - 2026-07-12
+## [1.10.0] - 2026-07-09
 
 ### Added
 - **Saved Searches** – Save and reuse search queries with one click from the sidebar

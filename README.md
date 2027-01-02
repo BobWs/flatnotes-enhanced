@@ -243,6 +243,9 @@ Flatnotes-Enhanced elevates the original Flatnotes into a powerful, customizable
 | Settings page (Searches tab) | ![Settings - Searches](images/settings_searches.png) |
 | Settings page (Maintenance tab) | ![Settings - Maintenance](images/settings_maintenance_1.png), <br> ![Settings - Maintenance Backup & Restore](images/settings_maintenance_2.png) |
 | Note Editor (insert wikilink) | ![ToastEditor - Wikilink button](images/wikilink_editor_button.png), <br>  ![ToastEditor - popup modal](images/wikilink_popup_modal.png) |
+| Spreadsheet Feature | ![Spreadsheet](images/spreadsheet_1.png), <br> ![Spreadsheet - edit mode](images/spreadsheet_2.png) |
+| Tasks Feature | ![Tasks](images/tasks_1.png), <br> ![Tasks - edit mode](images/tasks_2.png) |
+| Table Editor Modal Feature | ![Tasks](images/table_1.png), <br> ![Tasks - edit mode](images/table_2.png) |
 ---
 
 ## 🚀 Getting Started
