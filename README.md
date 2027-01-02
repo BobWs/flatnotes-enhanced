@@ -59,6 +59,8 @@ Flatnotes-Enhanced elevates the original Flatnotes into a powerful, customizable
 - **My tasks page** – *Menu > My tasks* collects the tasks of all your tasks notes in one place (archive and trash are left out), grouped by note with progress or as one list ordered by due date. Filter by status, priority or due date; *Hide done* is on by default. Your choices are remembered in the browser.
 - **Work on tasks there** – Tick a task, Shift+click (or hold on a touch screen) for the next status, add a note with the *i* button, or add a task to a note and group you pick. Every change is saved to the note the task comes from; if that note changed elsewhere, nothing is overwritten and the list reloads.
 - **Server** – A new `GET /api/tasks-notes` endpoint returns the notes that declare `type: tasks`; it only re-reads files that changed.
+- **Notes under tasks stand out** – Lines typed under a task in a tasks note are shown in a softer colour than the task line, readable in every theme.
+- **Fix** – Highlighted text (`==text==` and coloured highlights) is readable in dark themes: it is drawn black or white, whichever reads better on the highlight colour.
 
 ### v1.26.0
 

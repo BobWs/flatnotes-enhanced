@@ -74,3 +74,30 @@ export function textColorForBackground(bgRgb, themeTextRgb) {
   const light = [255, 255, 255];
   return contrastRatio(dark, bgRgb) >= contrastRatio(light, bgRgb) ? toCss(dark) : toCss(light);
 }
+
+/** "#rgb" / "#rrggbb" (an alpha part is ignored) → [r, g, b]; anything else → null. */
+export function parseHexColor(s) {
+  if (typeof s !== "string") return null;
+  const m = /^\s*#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})\s*$/i.exec(s);
+  if (!m) return null;
+  let h = m[1];
+  if (h.length === 3) h = h.replace(/./g, "$&$&");
+  return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
+}
+
+/**
+ * Text colour for a solid highlight background: black or white,
+ * whichever reads better on it, so highlighted text is legible in every
+ * theme (the theme text colour is light in dark themes and would vanish on
+ * the usual pastel highlights). Returns null when the background is not a
+ * hex colour; the caller then keeps the inherited text colour.
+ */
+export function highlightTextColor(background) {
+  const bg = parseHexColor(background);
+  if (!bg) return null;
+  // Pure black, not a softer near-black: with it the better of the two always
+  // reaches 4.5:1, even on mid-tone backgrounds where a softer dark would not.
+  const dark = [0, 0, 0];
+  const light = [255, 255, 255];
+  return contrastRatio(dark, bg) >= contrastRatio(light, bg) ? toCss(dark) : toCss(light);
+}

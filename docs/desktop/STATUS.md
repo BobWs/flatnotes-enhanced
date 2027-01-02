@@ -97,6 +97,11 @@ and returns 412 if the note changed; `GET /api/config` returns
   (412: message and reload). Also `markdownTasks.js`: `addTaskNote` (one note line under a
   task, below its notes and above its subtasks, escaped so it never becomes structure) and
   the *i* button in `ToastViewer.vue` that uses it (shipped in 1.26.0).
+  Also in 1.27.0: task note lines are wrapped in `.ft-task-note-text` (`markTaskNoteText` in
+  `ToastViewer.vue`) and coloured with `color-mix` from `--theme-text`, `--theme-background` and
+  `--ft-note-mix` (per-theme overrides for the low-contrast themes; `tests/taskNoteColor.test.mjs`
+  checks every theme in `style.css`). Highlight `<mark>` text colour comes from
+  `highlightTextColor()` in `colorContrast.js`, applied in `baseOptions.js`.
 
 - Version 1.26.0: tasks polish, client only. `markdownTasks.js`: `cycledStatus`/`cycleTaskLine`,
   `appendTask`/`appendTaskToGroup` (inserts above the group's first sub-heading),

@@ -750,12 +750,28 @@ function applyHideDone(contents, hide) {
   return hidden;
 }
 
+// Lines typed under a task are drawn after a line break in the task's own
+// paragraph. Wrapping them in a span lets them be shown in a softer colour
+// than the task line; the wrapper is rebuilt on every pass, never doubled.
+function markTaskNoteText(contents) {
+  contents.querySelectorAll('.ft-task-note-text').forEach((span) => span.replaceWith(...span.childNodes));
+  contents.querySelectorAll('li.task-list-item > p').forEach((p) => {
+    const br = p.querySelector(':scope > br');
+    if (!br || !br.nextSibling) return;
+    const span = document.createElement('span');
+    span.className = 'ft-task-note-text';
+    while (br.nextSibling) span.appendChild(br.nextSibling);
+    p.appendChild(span);
+  });
+}
+
 function processTasksNote(el) {
   el.querySelectorAll('.ft-tasks-bar, .ft-tasks-add, .ft-tasks-filter, .ft-task-note-btn, .ft-task-note-form').forEach((node) => node.remove());
   const markdown = currentMarkdown || props.initialValue || '';
   const contents = el.querySelector('.toastui-editor-contents');
   if (!contents || !isTasksNote(markdown)) return;
   contents.classList.add('ft-tasks-note');
+  markTaskNoteText(contents);
 
   const { total, done } = taskStats(renderedTasks(markdown).tasks);
   const bar = document.createElement('div');
@@ -1599,6 +1615,19 @@ body.dark .ft-spreadsheet-error {
 .ft-task-hidden { display: none; }
 .ft-tasks-msg { font-size: 0.75rem; color: #e11d48; }
 .ft-tasks-note li.task-list-item { position: relative; }
+/* Note lines under a task: the theme text colour softened towards the background.
+   --ft-note-mix is the share of text colour kept; themes whose text is already
+   low in contrast keep more of it so the note stays readable (checked for every
+   theme in client/tests/taskNoteColor.test.mjs). */
+.ft-tasks-note .ft-task-note-text {
+  color: rgb(var(--theme-text-muted));
+  color: color-mix(in srgb, rgb(var(--theme-text)) var(--ft-note-mix, 75%), rgb(var(--theme-background)));
+  font-size: 0.93em;
+}
+body.theme-catppuccin-latte { --ft-note-mix: 85%; }
+body.theme-solarized-light { --ft-note-mix: 98%; }
+body.theme-solarized-dark { --ft-note-mix: 90%; }
+body.theme-one-dark { --ft-note-mix: 80%; }
 .ft-task-hit { position: absolute; left: 0; top: 0; width: 24px; height: 22px; padding: 0; border: 0;
   background: transparent; cursor: pointer; pointer-events: auto; }
 .ft-task-hit:focus-visible, .ft-task-icon-hit:focus-visible { outline: 2px solid rgb(var(--theme-brand)); outline-offset: 1px; border-radius: 3px; }
