@@ -142,7 +142,7 @@
 
       <div class="mt-4 p-3 rounded-lg bg-theme-background-elevated border border-theme-border">
         <p class="text-sm text-theme-text-muted mb-2">Preview with default highlight:</p>
-        <mark :style="{ backgroundColor: defaultHighlightColor, padding: '0 4px', borderRadius: '2px' }">This is how highlighted text appears</mark>
+        <mark :style="{ backgroundColor: defaultHighlightColor, color: highlightTextColor(defaultHighlightColor) || 'inherit', padding: '0 4px', borderRadius: '2px' }">This is how highlighted text appears</mark>
       </div>
 
       <div class="mt-3 flex items-center gap-3">
@@ -165,6 +165,7 @@ import {
   getHighlightColors, saveHighlightColors, getDefaultHighlight, saveDefaultHighlight,
 } from "../api.js";
 import { loadHeaderColors, loadHighlightColors } from "../appearanceStore.js";
+import { highlightTextColor } from "../components/toastui/colorContrast.js";
 
 // ── Header Colors ─────────────────────────────────────────────────────────────
 const editableHeaders = ref([]);

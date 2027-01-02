@@ -30,6 +30,11 @@ class BaseNotes(ABC):
         pass
 
     @abstractmethod
+    def get_tasks_notes(self) -> list[Note]:
+        """Get the notes that may be tasks notes (with content), skipping archive and trash."""
+        pass
+
+    @abstractmethod
     def search(
         self,
         term: str,

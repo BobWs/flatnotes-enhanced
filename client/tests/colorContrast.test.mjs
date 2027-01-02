@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   contrastRatio, luminance, parseTriplet, blend,
-  readableTextColor, textColorForBackground,
+  readableTextColor, textColorForBackground, parseHexColor, highlightTextColor,
 } from "../components/toastui/colorContrast.js";
 
 const DARK_BG = [34, 38, 44];
@@ -63,4 +63,33 @@ test("a pale header background in a dark theme gets dark text", () => {
 
 test("a dark header background in a light theme gets white text", () => {
   assert.equal(textColorForBackground([30, 41, 59], [15, 23, 42]), "rgb(255, 255, 255)");
+});
+
+test("parseHexColor reads 3, 6 and 8 digit hex and nothing else", () => {
+  assert.deepEqual(parseHexColor("#ffcccc"), [255, 204, 204]);
+  assert.deepEqual(parseHexColor("#FC0"), [255, 204, 0]);
+  assert.deepEqual(parseHexColor("#11223344"), [17, 34, 51]);
+  assert.equal(parseHexColor("yellow"), null);
+  assert.equal(parseHexColor("#12"), null);
+  assert.equal(parseHexColor(undefined), null);
+});
+
+test("highlight text is dark on light highlights and white on dark ones", () => {
+  assert.equal(highlightTextColor("#ffffcc"), "rgb(0, 0, 0)");
+  assert.equal(highlightTextColor("#ffcccc"), "rgb(0, 0, 0)");
+  assert.equal(highlightTextColor("#1e3a8a"), "rgb(255, 255, 255)");
+  assert.equal(highlightTextColor("not-a-colour"), null);
+});
+
+test("highlight text reads on any background colour", () => {
+  const rgb = (css) => css.match(/\d+/g).map(Number);
+  for (let r = 0; r < 256; r += 15) {
+    for (let g = 0; g < 256; g += 15) {
+      for (let b = 0; b < 256; b += 15) {
+        const bg = `#${[r, g, b].map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+        const text = rgb(highlightTextColor(bg));
+        assert.ok(contrastRatio(text, [r, g, b]) >= 4.5, `${bg} has contrast ${contrastRatio(text, [r, g, b])}`);
+      }
+    }
+  }
 });

@@ -46,6 +46,9 @@ METADATA_DIR = '.metadata'
 MTIME_TOLERANCE_SECONDS = 0.001
 INDEX_SCHEMA_VERSION = "9"  # bumped: nested tag regex now supports /hierarchy
 ARCHIVE_DIR = "_archive"
+# get_tasks_notes looks for "type: tasks" in the first characters of a note.
+TASKS_HEAD_CHARS = 4096
+TASKS_TYPE_RE = re.compile(r"^[ \t]*type:[ \t]*tasks[ \t]*\r?$", re.IGNORECASE | re.MULTILINE)
 TRASH_DIR = "_trash"
 
 StemmingFoldingAnalyzer = StemmingAnalyzer() | CharsetFilter(accent_map)
@@ -83,6 +86,9 @@ class FileSystemNotes(BaseNotes):
         # _sync_index_with_retry).
         self._sync_lock = threading.Lock()
         self._sync_started = 0.0
+        # title -> ((modified time, size), head mentions "type: tasks"), so the
+        # My tasks page re-reads only notes that changed (see get_tasks_notes).
+        self._tasks_head_cache = {}
         self.index = self._load_index()
         self._migrate_metadata()
         self._sync_index_with_retry(optimize=True)
@@ -570,6 +576,45 @@ class FileSystemNotes(BaseNotes):
         titles.sort()
         return titles
 
+
+    def get_tasks_notes(self) -> List[Note]:
+        """Return the notes whose start mentions "type: tasks", with their content.
+
+        Archived and trashed notes are left out. This is a quick filter on the
+        first few KB of each file (remembered until the file changes); the
+        client decides exactly which of these are tasks notes.
+        """
+        self._sync_index_with_retry()
+        titles = []
+        with self.index.reader() as reader:
+            for fields in reader.all_stored_fields():
+                filename = fields.get("filename", "")
+                if not filename.endswith(MARKDOWN_EXT):
+                    continue
+                title = self._strip_ext(filename)
+                if title.startswith(f"{TRASH_DIR}/") or title.startswith(f"{ARCHIVE_DIR}/"):
+                    continue
+                titles.append(title)
+        titles.sort()
+        cache = {}
+        notes = []
+        for title in titles:
+            try:
+                path = self._path_from_title(title)
+                stat = os.stat(path)
+                key = (stat.st_mtime, stat.st_size)
+                cached = self._tasks_head_cache.get(title)
+                if cached is None or cached[0] != key:
+                    with open(path, "r", encoding="utf-8", errors="replace") as file:
+                        head = file.read(TASKS_HEAD_CHARS)
+                    cached = (key, bool(TASKS_TYPE_RE.search(head)))
+                cache[title] = cached
+                if cached[1]:
+                    notes.append(self.get(title))
+            except OSError:
+                continue  # the file went away since the index was read
+        self._tasks_head_cache = cache
+        return notes
 
     # ------------------------------------------------------------------ #
     # Private helpers                                                      #

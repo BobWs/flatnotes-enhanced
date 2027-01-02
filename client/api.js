@@ -375,6 +375,16 @@ export async function getFolderNotes(folder) {
 }
 
 // ── Get notes that are not in any folder ─────────────────────────────────────
+// The notes that may be tasks notes, with content (archive and trash left out).
+export async function getTasksNotes() {
+  try {
+    const response = await api.get("api/tasks-notes");
+    return response.data.map((note) => new Note(note));
+  } catch (response) {
+    return Promise.reject(response);
+  }
+}
+
 export async function getRootNotes() {
   try {
     const response = await api.get("api/root-notes");

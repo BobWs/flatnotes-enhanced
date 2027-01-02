@@ -1,5 +1,6 @@
 import codeSyntaxHighlight from "@toast-ui/editor-plugin-code-syntax-highlight/dist/toastui-editor-plugin-code-syntax-highlight-all.js";
 import router from "../../router.js";
+import { highlightTextColor } from "./colorContrast.js";
 import {
   getHeaderColor,
   getDefaultHighlightColor,
@@ -262,7 +263,8 @@ const customHTMLRenderer = {
         if (match.color && colorMap[match.color.toLowerCase()]) {
           bgColor = colorMap[match.color.toLowerCase()];
         }
-        out += `<mark style="background-color: ${bgColor};">${escapeHtml(match.inner)}</mark>`;
+        const textColor = highlightTextColor(bgColor);
+        out += `<mark style="background-color: ${bgColor};${textColor ? ` color: ${textColor};` : ""}">${escapeHtml(match.inner)}</mark>`;
       } else if (match.type === "tag") {
         out += renderTagChip(match.inner);
       } else if (match.type === "wikilink") {

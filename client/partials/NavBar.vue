@@ -222,6 +222,13 @@ const menuItems = computed(() => {
       visible: !showcaseMode,
     },
     {
+      label: "My tasks",
+      icon: mdiFormatListChecks,
+      command: () => router.push({ name: "tasks" }),
+      title: "Open tasks from all your tasks notes",
+      visible: !showcaseMode,
+    },
+    {
       label: "Templates",
       icon: mdiFileDocumentOutline,
       command: () => router.push({ name: "templates" }),
